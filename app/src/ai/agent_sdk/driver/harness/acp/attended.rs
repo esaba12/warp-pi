@@ -1,4 +1,4 @@
-//! Single-turn desktop Pi experiment, enabled by the local loopback fixture.
+//! Attended desktop Pi experiment, enabled by the local loopback fixture.
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use ai_types::AIConversationId;
 use anyhow::{Context as _, Result, anyhow, ensure};
+use async_process::Child;
 use command::Stdio;
 use command::r#async::Command;
 use futures::FutureExt;
@@ -22,7 +23,7 @@ use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::UiComponent as _;
 use warpui::{AppContext, SingletonEntity, ViewContext, ViewSpawner};
 
-use super::connection::{AcpConnection, AgentRequestHandler, InboundRequestId, RpcError};
+use super::connection::{AcpConnection, AgentRequestHandler, InboundRequestId, Notifications, RpcError};
 use super::mapping::{AcpTurnMapper, TurnEvent};
 use super::policy::{PolicyDecision, PolicyRequest};
 use super::protocol::{
@@ -81,6 +82,7 @@ pub enum Decision {
 #[derive(Clone, Debug)]
 pub enum Action {
     Start,
+    FollowUp(AIConversationId),
     Answer(RequestKey, Decision),
 }
 
@@ -95,6 +97,8 @@ pub(crate) struct Pane {
     adapter: PathBuf,
     instructions_path: Option<PathBuf>,
     conversation: Option<AIConversationId>,
+    idle_session: Option<PiSession>,
+    cancel: Option<async_channel::Sender<ExternalHarnessCancel>>,
     turn: Option<ExternalHarnessTurn>,
     pending: VecDeque<Pending>,
     cancelling: bool,
@@ -122,6 +126,8 @@ impl Pane {
             adapter,
             instructions_path: std::env::var_os("WARP_PI_PROJECT_INSTRUCTIONS").map(PathBuf::from),
             conversation: None,
+            idle_session: None,
+            cancel: None,
             turn: None,
             pending: VecDeque::new(),
             cancelling: false,
@@ -145,6 +151,9 @@ impl Pane {
         self.cancelling = matches!(decision, Decision::Cancel);
         let _ = request.answer.send(decision);
         if self.cancelling {
+            if let Some(cancel) = &self.cancel {
+                let _ = cancel.try_send(ExternalHarnessCancel);
+            }
             self.pending.clear();
             self.status = "Cancelling Pi turn".into();
         }
@@ -196,6 +205,11 @@ impl Pane {
                     "Run Pi write fixture"
                 };
                 row.add_child(button(label, 0, Action::Start));
+                if let Some(session) = &self.idle_session {
+                    if view.active_conversation_id(app) == Some(session.conversation) {
+                        row.add_child(button("Run Pi follow-up", 1, Action::FollowUp(session.conversation)));
+                    }
+                }
             }
             &self.status
         };
@@ -224,7 +238,12 @@ pub(crate) fn handle_action(
     ctx: &mut ViewContext<TerminalView>,
 ) {
     match action {
-        Action::Start => start(view, ctx),
+        Action::Start => {
+            if let Some(cwd) = view.active_session_path_if_local(ctx) {
+                start_turn(view, Launch::New(cwd), fixture_task(view), ctx);
+            }
+        }
+        Action::FollowUp(id) => start_turn(view, Launch::FollowUp(*id), fixture_task(view), ctx),
         Action::Answer(key, decision) => {
             if view.active_conversation_id(ctx) != Some(key.conversation) {
                 return;
@@ -239,25 +258,22 @@ pub(crate) fn handle_action(
     }
 }
 
-fn start(view: &mut TerminalView, ctx: &mut ViewContext<TerminalView>) {
-    let Some(cwd) = view.active_session_path_if_local(ctx) else {
-        return;
-    };
-    let task = if view
-        .attended_pi
-        .as_ref()
-        .is_some_and(|p| p.instructions_path.is_some())
-    {
+fn fixture_task(view: &TerminalView) -> &'static str {
+    if view.attended_pi.as_ref().is_some_and(|p| p.instructions_path.is_some()) {
         "Report the shared project instructions for this turn."
     } else {
         PROMPT
-    };
-    start_in_directory(view, cwd, task, ctx);
+    }
 }
 
-fn start_in_directory(
+enum Launch {
+    New(PathBuf),
+    FollowUp(AIConversationId),
+}
+
+fn start_turn(
     view: &mut TerminalView,
-    cwd: PathBuf,
+    launch: Launch,
     task: &str,
     ctx: &mut ViewContext<TerminalView>,
 ) {
@@ -273,6 +289,17 @@ fn start_in_directory(
     {
         return;
     }
+    let existing = match &launch {
+        Launch::New(_) => None,
+        Launch::FollowUp(id) => {
+            if view.active_conversation_id(ctx) != Some(*id)
+                || pane.idle_session.as_ref().map(|s| s.conversation) != Some(*id)
+            {
+                return;
+            }
+            Some(*id)
+        }
+    };
     let adapter = pane.adapter.clone();
     let prompt = match TurnPrompt::pin(task, pane.instructions_path.as_deref()) {
         Ok(prompt) => prompt,
@@ -288,9 +315,10 @@ fn start_in_directory(
         .unwrap_or(ShellFamily::Posix)
         .escape_char();
     let conversation = view.ai_controller().update(ctx, |controller, ctx| {
-        controller.bind_native_prompt_conversation(None, ctx)
+        controller.bind_native_prompt_conversation(existing, ctx)
     });
     let pane = view.attended_pi.as_mut().unwrap();
+    let idle = pane.idle_session.take();
     pane.conversation = Some(conversation);
     pane.cancelling = false;
     pane.status = "Starting Pi".into();
@@ -311,24 +339,35 @@ fn start_in_directory(
         return;
     }
     let (cancel, cancels) = async_channel::unbounded();
+    view.attended_pi.as_mut().unwrap().cancel = Some(cancel.clone());
     view.ai_controller().update(ctx, |controller, _| {
-        controller.set_external_harness_cancel_sink(cancel.clone())
+        controller.set_external_harness_cancel_sink(cancel)
     });
     let foreground = Arc::new(ctx.spawner());
     let background = ctx.background_executor().clone();
     let task = background.clone().spawn(async move {
-        let host = Host {
-            conversation,
-            escape,
-            foreground: foreground.clone(),
-            background,
-            cancel,
-        };
-        let result = run(adapter, cwd, prompt, host, cancels).await;
+        let result = async {
+            let session = match launch {
+                Launch::New(cwd) => {
+                    drop(idle);
+                    open_session(adapter, cwd, conversation, escape, foreground.clone(), background).await?
+                }
+                Launch::FollowUp(_) => idle.context("Pi session ended")?,
+            };
+            let reason = run_turn(&session, prompt, existing.is_none(), &foreground, cancels).await?;
+            Ok::<_, anyhow::Error>((reason, session))
+        }.await;
         let _ = foreground
             .spawn(move |view, ctx| {
                 let pane = view.attended_pi.as_mut().unwrap();
                 let turn = pane.turn.take();
+                pane.cancel = None;
+                let result = result.map(|(reason, session)| {
+                    if matches!(reason, StopReason::EndTurn) {
+                        pane.idle_session = Some(session);
+                    }
+                    reason
+                });
                 pane.status = match &result {
                     Ok(reason) => format!("Pi · {reason:?}"),
                     Err(error) => format!("Pi · {error:#}"),
@@ -365,28 +404,23 @@ fn start_in_directory(
     ctx.notify();
 }
 
-struct Host {
+struct PiSession {
+    _child: Child,
+    connection: AcpConnection,
+    notifications: Notifications,
+    id: String,
+    task_id: String,
+    conversation: AIConversationId,
+}
+
+async fn open_session(
+    adapter: PathBuf,
+    cwd: PathBuf,
     conversation: AIConversationId,
     escape: EscapeChar,
     foreground: Arc<ViewSpawner<TerminalView>>,
     background: Arc<Background>,
-    cancel: async_channel::Sender<ExternalHarnessCancel>,
-}
-
-async fn run(
-    adapter: PathBuf,
-    cwd: PathBuf,
-    prompt: TurnPrompt,
-    host: Host,
-    cancels: async_channel::Receiver<ExternalHarnessCancel>,
-) -> Result<StopReason> {
-    let Host {
-        conversation,
-        escape,
-        foreground,
-        background,
-        cancel,
-    } = host;
+) -> Result<PiSession> {
     let mut child = Command::new(adapter)
         .current_dir(&cwd)
         .stdin(Stdio::piped())
@@ -399,7 +433,6 @@ async fn run(
         conversation,
         session.clone(),
         escape,
-        cancel,
     );
     let (connection, notifications) = AcpConnection::new(
         child.stdout.take().context("Pi stdout")?,
@@ -432,6 +465,27 @@ async fn run(
         .await??;
     let id = opened.session_id;
     session.set(id.clone()).expect("single session");
+    Ok(PiSession {
+        _child: child,
+        connection,
+        notifications,
+        id,
+        task_id: Uuid::new_v4().to_string(),
+        conversation,
+    })
+}
+
+async fn run_turn(
+    session: &PiSession,
+    prompt: TurnPrompt,
+    initial: bool,
+    foreground: &ViewSpawner<TerminalView>,
+    cancels: async_channel::Receiver<ExternalHarnessCancel>,
+) -> Result<StopReason> {
+    let conversation = session.conversation;
+    let connection = &session.connection;
+    let notifications = &session.notifications;
+    let id = &session.id;
     let request_id = foreground
         .spawn(move |view, ctx| {
             let turn = view
@@ -448,10 +502,14 @@ async fn run(
             Ok::<_, anyhow::Error>(request)
         })
         .await??;
-    let mut mapper = AcpTurnMapper::new(Uuid::new_v4().to_string(), request_id, Default::default());
-    let opening = mapper.initial_actions(&prompt.display, None);
+    let mut mapper = AcpTurnMapper::new(session.task_id.clone(), request_id, Default::default());
+    let opening = if initial {
+        mapper.initial_actions(&prompt.display, None)
+    } else {
+        vec![mapper.user_query_action(&prompt.display, None)]
+    };
     apply(
-        &foreground,
+        foreground,
         conversation,
         &mut mapper,
         vec![TurnEvent::Actions(opening)],
@@ -482,7 +540,7 @@ async fn run(
             answer = &mut response => break answer?,
             note = notifications.recv() => {
                 let events = update(note?, &mut mapper)?;
-                apply(&foreground, conversation, &mut mapper, events).await?;
+                apply(foreground, conversation, &mut mapper, events).await?;
             }
             Ok(ExternalHarnessCancel) = cancels.recv() => {
                 foreground.spawn(|view, ctx| {
@@ -493,18 +551,17 @@ async fn run(
                     ctx.notify();
                 }).await?;
                 connection.notify(protocol::METHOD_SESSION_CANCEL, protocol::CancelParams {session_id: id.clone()}).await?;
-                connection.cancel_pending_permission_requests(&id).await;
+                connection.cancel_pending_permission_requests(id).await;
                 break tokio::time::timeout(Duration::from_secs(15), &mut response).await??;
             }
         }
     };
     while let Ok(note) = notifications.try_recv() {
         let events = update(note, &mut mapper)?;
-        apply(&foreground, conversation, &mut mapper, events).await?;
+        apply(foreground, conversation, &mut mapper, events).await?;
     }
     let events = mapper.finish_events();
-    apply(&foreground, conversation, &mut mapper, events).await?;
-    connection.close().await;
+    apply(foreground, conversation, &mut mapper, events).await?;
     Ok(result.stop_reason)
 }
 
@@ -564,14 +621,12 @@ fn handler(
     conversation: AIConversationId,
     session: Arc<OnceLock<String>>,
     escape: EscapeChar,
-    cancel: async_channel::Sender<ExternalHarnessCancel>,
 ) -> AgentRequestHandler {
     Arc::new(move |request, method, params| {
         if method != protocol::METHOD_REQUEST_PERMISSION {
             return futures::future::ready(Err(RpcError::method_not_found(method))).boxed();
         }
         let foreground = foreground.clone();
-        let cancel = cancel.clone();
         let session = session.get().cloned();
         async move {
             let session = session
@@ -653,13 +708,7 @@ fn handler(
                 match wait.await {
                     Ok(Decision::Allow) => allow,
                     Ok(Decision::Deny) => reject,
-                    Ok(Decision::Cancel) => {
-                        cancel
-                            .send(ExternalHarnessCancel)
-                            .await
-                            .map_err(RpcError::internal)?;
-                        return futures::future::pending().await;
-                    }
+                    Ok(Decision::Cancel) => return futures::future::pending().await,
                     Err(_) => None,
                 }
             } else {
