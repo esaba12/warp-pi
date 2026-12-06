@@ -12,12 +12,13 @@ Status: baseline audit and standalone runtime probes; unchanged Warp built and o
 | Codex startup | 0.174.0 initialization and EOF shutdown passed | Standalone, no Warp adapter or inference |
 | Claude startup | 2.1.337 control initialization and EOF shutdown passed | Bare mode, no token source; no subscription test |
 | Pi ACP session | Local fixture returned a session ID and one model. Empty config reproduced the auth gate | No live provider or Warp adapter |
+| Pi concurrent turns | Both streamed, Alpha cancelled, Beta completed in three runs | Local synthetic replies over ACP. Warp UI routing remains open |
 | Terminal panes | Both marker commands ran. Clean relaunch restored two terminal models with one block each | Agent recovery and crash recovery remain open |
 | Source trace | Found native server routing, Pi/ACP integration, pane/session primitives | Source evidence, not executed behavior |
 | Official auth docs | Subscription routes and constraints recorded in R15 | No account/plan eligibility or billing verified |
 
-No provider inference, subscription authentication, concurrent agent execution, or crash-recovery
-experiment has been performed. The proposed dashboard remains unimplemented.
+Concurrent Pi turns used a loopback fixture. See the [two-agent cancellation experiment](experiments/2026-12-06-pi-cancellation.md).
+Provider inference, subscription authentication, and crash recovery remain untested. The proposed dashboard remains unimplemented.
 
 Full commands, configuration isolation, and limitations: [E00](experiments/2026-12-06-runtime-preflight.md).
 Working product defaults: [decision 002](decisions/002-workspace-contract.md).

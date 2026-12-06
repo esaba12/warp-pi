@@ -14,6 +14,8 @@ execution engine. We should prove these boundaries before implementing the full 
 The unchanged macOS app built and restored two terminal panes after a clean restart.
 Standalone Codex and Claude initialization passed. Pi ACP created a session and returned
 the local fixture model. [E00](experiments/2026-12-06-runtime-preflight.md)
+Two separate Pi adapters then streamed concurrently. One acknowledged cancellation while
+the other completed its turn. See the [two-agent cancellation experiment](experiments/2026-12-06-pi-cancellation.md).
 
 [G1](decisions/001-runtime.md) remains open. The next integration check is to route a
 controlled approval request through Warp and verify that only the originating pane can

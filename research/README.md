@@ -3,7 +3,8 @@
 Updated 2026-12-06. First research wave: source and documentation review, plus a local
 environment audit. Codex, Claude, and Pi ACP initialization ran without inference. The
 unchanged Warp OSS debug app restored two terminal panes after a clean restart. Pi ACP
-created a standalone fixture session. Live agents and dashboard behavior remain untested.
+ran two concurrent fixture turns. Cancelling one let the other finish in three runs.
+Native agent panes and live providers remain untested. See the [two-agent cancellation experiment](experiments/2026-12-06-pi-cancellation.md).
 
 Latest: [execution evidence](experiments/2026-12-06-runtime-preflight.md),
 [open runtime decision](decisions/001-runtime.md), and

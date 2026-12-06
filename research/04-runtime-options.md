@@ -44,9 +44,9 @@ agents. Pi's conversation engine does not supply those product decisions automat
 
 In the installed pi-acp 0.0.35 bundle, both session creation and loading call
 `closeAllExcept`. That method disposes the other sessions’ Pi processes. For the two-pane
-experiment, launch one adapter process per active agent. Test whether cancelling or
-closing one leaves the other responsive. This process-lifetime finding comes from source
-inspection. The fixture exercised one session.
+experiment, launch one adapter process per active agent. With two processes, one active turn acknowledged cancellation while
+the other finished streaming in three consecutive runs. Warp pane routing remains open.
+See the [two-agent cancellation experiment](experiments/2026-12-06-pi-cancellation.md).
 
 The adapter policy deserves special attention for an interactive dashboard:
 `app/src/ai/agent_sdk/driver/harness/acp/policy.rs:1` explicitly describes unattended

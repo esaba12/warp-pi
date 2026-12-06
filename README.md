@@ -9,7 +9,8 @@ Start with the [project direction](FORK.md), [research briefing](research/README
 [research plan](RESEARCH_PLAN.md), and [next build steps](research/14-build-plan.md).
 Research and planning are in progress; the fork's agent features are not implemented yet.
 Warp OSS built on macOS and restored two terminal panes after a clean restart. Standalone
-Codex and Claude initialized, and Pi ACP created a session with a local fixture model.
+Codex and Claude initialized. Two Pi ACP agents streamed local fixture replies concurrently,
+and cancelling one left the other able to finish. [Cancellation experiment](research/experiments/2026-12-06-pi-cancellation.md)
 Live provider calls and the dashboard integration remain pending. See the [latest evidence](research/experiments/2026-12-06-runtime-preflight.md)
 and [workspace decisions](research/decisions/002-workspace-contract.md).
 
