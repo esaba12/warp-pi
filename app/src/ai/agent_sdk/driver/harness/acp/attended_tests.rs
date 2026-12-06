@@ -3,7 +3,8 @@ use warpui::{App, ViewHandle};
 
 use super::*;
 use crate::ai::blocklist::BlocklistAIHistoryModel;
-use crate::test_util::{add_window_with_terminal, terminal::initialize_app_for_terminal_view};
+use crate::test_util::add_window_with_terminal;
+use crate::test_util::terminal::initialize_app_for_terminal_view;
 
 fn request(
     pane: &mut Pane,
@@ -87,24 +88,46 @@ fn shared_context_reaches_independent_pi_conversations() {
         let beta = add_window_with_terminal(&mut app, None);
         let source = PathBuf::from(std::env::var_os("WARP_PI_PROJECT_INSTRUCTIONS").unwrap());
         let root = source.parent().unwrap();
-        let launch = |app: &mut App, terminal: &ViewHandle<TerminalView>, name: &str, task: &str| {
-            terminal.update(app, |view, ctx| {
-                start_in_directory(view, root.join(name), task, ctx);
-                view.active_conversation_id(ctx).expect("fixture conversation")
-            })
-        };
+        let launch =
+            |app: &mut App, terminal: &ViewHandle<TerminalView>, name: &str, task: &str| {
+                terminal.update(app, |view, ctx| {
+                    start_in_directory(view, root.join(name), task, ctx);
+                    view.active_conversation_id(ctx)
+                        .expect("fixture conversation")
+                })
+            };
         let revision = |app: &App, id| {
-            app.read(|ctx| BlocklistAIHistoryModel::as_ref(ctx).conversation(&id).unwrap()
-                .initial_user_query().expect("displayed user query"))
+            app.read(|ctx| {
+                BlocklistAIHistoryModel::as_ref(ctx)
+                    .conversation(&id)
+                    .unwrap()
+                    .initial_user_query()
+                    .expect("displayed user query")
+            })
         };
         let a = launch(&mut app, &alpha, "alpha", "alpha-private-task");
         let b1 = launch(&mut app, &beta, "beta", "beta-private-first-task");
         finish(&mut app, &beta).await;
         let first = std::fs::read(&source).unwrap();
         let first_hash = format!("{:x}", Sha256::digest(first));
-        assert_eq!(revision(&app, a), format!("alpha-private-task\n\nProject context {}", &first_hash[..12]));
-        assert_eq!(revision(&app, b1), format!("beta-private-first-task\n\nProject context {}", &first_hash[..12]));
-        assert!(alpha.read(&app, |view, _| view.attended_pi.as_ref().unwrap().conversation == Some(a)));
+        assert_eq!(
+            revision(&app, a),
+            format!(
+                "alpha-private-task\n\nProject context {}",
+                &first_hash[..12]
+            )
+        );
+        assert_eq!(
+            revision(&app, b1),
+            format!(
+                "beta-private-first-task\n\nProject context {}",
+                &first_hash[..12]
+            )
+        );
+        assert!(alpha.read(
+            &app,
+            |view, _| view.attended_pi.as_ref().unwrap().conversation == Some(a)
+        ));
 
         std::fs::rename(root.join("next-instructions.md"), &source).unwrap();
         let b2 = launch(&mut app, &beta, "beta", "beta-private-second-task");
@@ -114,7 +137,19 @@ fn shared_context_reaches_independent_pi_conversations() {
         assert_ne!(a, b1);
         assert_ne!(b1, b2);
         assert_ne!(first_hash, second_hash);
-        assert_eq!(revision(&app, a), format!("alpha-private-task\n\nProject context {}", &first_hash[..12]));
-        assert_eq!(revision(&app, b2), format!("beta-private-second-task\n\nProject context {}", &second_hash[..12]));
+        assert_eq!(
+            revision(&app, a),
+            format!(
+                "alpha-private-task\n\nProject context {}",
+                &first_hash[..12]
+            )
+        );
+        assert_eq!(
+            revision(&app, b2),
+            format!(
+                "beta-private-second-task\n\nProject context {}",
+                &second_hash[..12]
+            )
+        );
     });
 }

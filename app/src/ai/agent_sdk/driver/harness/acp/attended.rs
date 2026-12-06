@@ -45,11 +45,17 @@ struct TurnPrompt {
 impl TurnPrompt {
     fn pin(task: &str, source: Option<&Path>) -> Result<Self> {
         let Some(path) = source else {
-            return Ok(Self { display: task.into(), text: task.into() });
+            return Ok(Self {
+                display: task.into(),
+                text: task.into(),
+            });
         };
         let instructions = std::fs::read_to_string(path)
             .with_context(|| format!("read project instructions from {}", path.display()))?;
-        ensure!(!instructions.trim().is_empty(), "project instructions are empty");
+        ensure!(
+            !instructions.trim().is_empty(),
+            "project instructions are empty"
+        );
         let hash = format!("{:x}", Sha256::digest(instructions.as_bytes()));
         let display = format!("{task}\n\nProject context {}", &hash[..12]);
         let text = format!("{display}\n{instructions}");
@@ -184,7 +190,11 @@ impl Pane {
             &request.description
         } else {
             if self.conversation.is_none() {
-                let label = if self.instructions_path.is_some() { "Run Pi context fixture" } else { "Run Pi write fixture" };
+                let label = if self.instructions_path.is_some() {
+                    "Run Pi context fixture"
+                } else {
+                    "Run Pi write fixture"
+                };
                 row.add_child(button(label, 0, Action::Start));
             }
             &self.status
@@ -230,8 +240,14 @@ pub(crate) fn handle_action(
 }
 
 fn start(view: &mut TerminalView, ctx: &mut ViewContext<TerminalView>) {
-    let Some(cwd) = view.active_session_path_if_local(ctx) else { return };
-    let task = if view.attended_pi.as_ref().is_some_and(|p| p.instructions_path.is_some()) {
+    let Some(cwd) = view.active_session_path_if_local(ctx) else {
+        return;
+    };
+    let task = if view
+        .attended_pi
+        .as_ref()
+        .is_some_and(|p| p.instructions_path.is_some())
+    {
         "Report the shared project instructions for this turn."
     } else {
         PROMPT
@@ -239,8 +255,15 @@ fn start(view: &mut TerminalView, ctx: &mut ViewContext<TerminalView>) {
     start_in_directory(view, cwd, task, ctx);
 }
 
-fn start_in_directory(view: &mut TerminalView, cwd: PathBuf, task: &str, ctx: &mut ViewContext<TerminalView>) {
-    let Some(pane) = &view.attended_pi else { return };
+fn start_in_directory(
+    view: &mut TerminalView,
+    cwd: PathBuf,
+    task: &str,
+    ctx: &mut ViewContext<TerminalView>,
+) {
+    let Some(pane) = &view.attended_pi else {
+        return;
+    };
     if pane.conversation.is_some()
         || view
             .ai_controller()
@@ -439,9 +462,7 @@ async fn run(
             protocol::METHOD_SESSION_PROMPT,
             protocol::PromptParams {
                 session_id: id.clone(),
-                prompt: vec![protocol::ContentBlock::Text {
-                    text: prompt.text,
-                }],
+                prompt: vec![protocol::ContentBlock::Text { text: prompt.text }],
             },
         )
         .await?;
