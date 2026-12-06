@@ -4,6 +4,8 @@ const { spawn } = require("node:child_process");
 const { once } = require("node:events");
 const fs = require("node:fs/promises");
 const http = require("node:http");
+const net = require("node:net");
+const { randomBytes } = require("node:crypto");
 const os = require("node:os");
 const path = require("node:path");
 const readline = require("node:readline");
@@ -22,7 +24,52 @@ function chunk(response, text, finish = null) {
   response.write("data: " + JSON.stringify(event) + "\n\n");
 }
 
-async function openAgent(root, label, port, children, approval) {
+async function openTransport(home, env, children, warp) {
+  if (!warp) {
+    const child = spawn(process.execPath, [adapter], { cwd: home, env, stdio: ["pipe", "pipe", "inherit"] });
+    children.push(child);
+    return { child, input: child.stdin, output: child.stdout };
+  }
+
+  const token = randomBytes(32).toString("hex");
+  const launch = path.join(home, "launch.json");
+  const server = net.createServer();
+  let socket;
+  try {
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    await fs.writeFile(launch, JSON.stringify({
+      endpoint: { Tcp: "127.0.0.1:" + server.address().port },
+      token,
+      agent: [process.execPath, adapter],
+    }), { mode: 0o600 });
+    const connected = once(server, "connection", { signal: AbortSignal.timeout(5000) });
+    const child = spawn(warp, ["acp-bridge", "--launch-file", launch], {
+      cwd: home, env, stdio: ["ignore", "ignore", "inherit"],
+    });
+    children.push(child);
+    [socket] = await Promise.race([connected, once(child, "exit").then(([code]) => {
+      throw new Error("Warp bridge exited before connecting: " + code);
+    })]);
+    let hello = "";
+    while (!hello.includes("\n")) {
+      const [bytes] = await once(socket, "data", { signal: AbortSignal.timeout(5000) });
+      hello += bytes.toString("ascii");
+      assert.ok(hello.length <= token.length + 1);
+    }
+    assert.equal(hello === token + "\n", true, "unexpected bridge token");
+    socket.pause();
+    socket.write("ok\n");
+    return { child, input: socket, output: socket };
+  } catch (error) {
+    socket?.destroy();
+    throw error;
+  } finally {
+    server.close();
+  }
+}
+
+async function openAgent(root, label, port, children, approval, warp) {
   const home = path.join(root, label);
   const config = path.join(home, "agent");
   await fs.mkdir(config, { recursive: true });
@@ -39,21 +86,16 @@ async function openAgent(root, label, port, children, approval) {
       path.join(config, "extensions", "approval.ts"));
     await fs.writeFile(path.join(config, "settings.json"), JSON.stringify({ defaultTools: ["write"] }));
   }
-  const child = spawn(process.execPath, [adapter], {
-    cwd: home,
-    env: {
+  const { child, input, output } = await openTransport(home, {
       PATH: path.dirname(process.execPath) + path.delimiter + process.env.PATH,
       HOME: home, TMPDIR: root, LANG: "C.UTF-8", PI_OFFLINE: "1", NODE_DISABLE_COMPILE_CACHE: "1",
       PI_CODING_AGENT_DIR: config,
       PI_CODING_AGENT_SESSION_DIR: path.join(home, "sessions"),
       PI_ACP_PI_COMMAND: pi,
-    },
-    stdio: ["pipe", "pipe", "inherit"],
-  });
-  children.push(child);
-  const lines = readline.createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  }, children, warp);
+  const lines = readline.createInterface({ input: output })[Symbol.asyncIterator]();
   function send(method, params, id) {
-    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+    input.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
   }
   let sessionId;
   let streamed = "";
@@ -67,7 +109,7 @@ async function openAgent(root, label, port, children, approval) {
         assert.ok(approval, "unexpected permission request");
         const outcome = await approval(message.params);
         if (outcome.outcome === "cancelled") send("session/cancel", { sessionId });
-        child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { outcome } }) + "\n");
+        input.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { outcome } }) + "\n");
       }
       if (message.method === "session/update") {
         assert.equal(message.params.sessionId, sessionId);
@@ -90,7 +132,7 @@ async function openAgent(root, label, port, children, approval) {
   sessionId = (await result(2)).sessionId;
   assert.ok(sessionId);
   return {
-    sessionId, child, result,
+    sessionId, child, input, result,
     prompt() {
       send("session/prompt", { sessionId, prompt: [{ type: "text", text: "Reply with fixture text." }] }, 3);
     },

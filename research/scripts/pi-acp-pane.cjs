@@ -11,6 +11,7 @@ const { chunk, openAgent } = require("./pi-acp-isolation.cjs");
 async function main() {
   const label = process.argv[2];
   assert.ok(["alpha", "beta"].includes(label), "pass alpha or beta");
+  const warp = process.argv[3] && path.resolve(process.argv[3]);
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "warp-pi-pane-" + label + "-"));
   const marker = path.join(root, label, "marker.txt");
   const children = [];
@@ -55,7 +56,7 @@ async function main() {
   try {
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
-    const agent = await openAgent(root, label, server.address().port, children, approve);
+    const agent = await openAgent(root, label, server.address().port, children, approve, warp);
     agent.prompt();
     const result = await agent.result(3);
     assert.ok(decision, "Pi finished without asking permission");
@@ -64,7 +65,7 @@ async function main() {
     else await assert.rejects(fs.stat(marker), { code: "ENOENT" });
     if (decision !== "cancel") assert.match(agent.text(), new RegExp(label + "-finished"));
     const closed = once(agent.child, "close");
-    agent.child.stdin.end();
+    agent.input.end();
     assert.deepEqual(await closed, [0, null]);
     console.log("PASS", label, decision, result.stopReason, "marker", decision === "allow" ? "written" : "absent");
   } finally {
