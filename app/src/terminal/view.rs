@@ -4535,7 +4535,8 @@ impl TerminalView {
             conversation_details_panel_auto_open_policy: Default::default(),
             pending_cloud_followup_task_id: None,
             #[cfg(all(debug_assertions, unix))]
-            attended_pi: crate::ai::agent_sdk::driver::harness::acp::attended::Pane::from_environment(),
+            attended_pi:
+                crate::ai::agent_sdk::driver::harness::acp::attended::Pane::from_environment(),
             orchestration_child_live_unavailable: false,
             conversation_details_panel_toggle_mouse_state: Default::default(),
             ambient_agent_cancel_mouse_state: Default::default(),
@@ -27844,7 +27845,11 @@ impl TypedActionView for TerminalView {
 
         match action {
             #[cfg(all(debug_assertions, unix))]
-            AttendedPi(action) => crate::ai::agent_sdk::driver::harness::acp::attended::handle_action(self, action, ctx),
+            AttendedPi(action) => {
+                crate::ai::agent_sdk::driver::harness::acp::attended::handle_action(
+                    self, action, ctx,
+                )
+            }
             Scroll { delta } => self.scroll(*delta, ctx),
             AltScroll { delta, point } => self.alt_scroll(*delta, *point, ctx),
             SharedSessionViewerAltScroll { new_scroll_top } => {
@@ -29525,8 +29530,13 @@ impl View for TerminalView {
 
         #[cfg(all(debug_assertions, unix))]
         let final_element = if let Some(pane) = &self.attended_pi {
-            Flex::column().with_child(pane.render(self, app)).with_child(Expanded::new(1., final_element).finish()).finish()
-        } else { final_element };
+            Flex::column()
+                .with_child(pane.render(self, app))
+                .with_child(Expanded::new(1., final_element).finish())
+                .finish()
+        } else {
+            final_element
+        };
 
         // Wrap with conversation details panel on the right if open.
         // On WASM, the panel is rendered in the wasm_view instead.

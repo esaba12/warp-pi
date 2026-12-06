@@ -97,8 +97,11 @@ impl RpcError {
 
 /// Answers requests the agent sends to the client (permissions, file system access). Each
 /// request runs on its own background task, so a slow answer only delays that request.
-pub(super) type AgentRequestHandler =
-    Arc<dyn Fn(InboundRequestId, &str, Value) -> BoxFuture<'static, Result<Value, RpcError>> + Send + Sync>;
+pub(super) type AgentRequestHandler = Arc<
+    dyn Fn(InboundRequestId, &str, Value) -> BoxFuture<'static, Result<Value, RpcError>>
+        + Send
+        + Sync,
+>;
 
 /// A notification received from the agent.
 pub(super) struct InboundNotification {

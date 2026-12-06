@@ -1,6 +1,9 @@
 use super::*;
 
-fn request(pane: &mut Pane, conversation: AIConversationId) -> (RequestKey, oneshot::Receiver<Decision>) {
+fn request(
+    pane: &mut Pane,
+    conversation: AIConversationId,
+) -> (RequestKey, oneshot::Receiver<Decision>) {
     let key = RequestKey {
         conversation,
         session: "fixture".into(),
@@ -8,7 +11,12 @@ fn request(pane: &mut Pane, conversation: AIConversationId) -> (RequestKey, ones
         occurrence: Uuid::new_v4(),
     };
     let (answer, wait) = oneshot::channel();
-    pane.pending.push_back(Pending {key: key.clone(), description: "write".into(), allow: Some("yes".into()), answer});
+    pane.pending.push_back(Pending {
+        key: key.clone(),
+        description: "write".into(),
+        allow: Some("yes".into()),
+        answer,
+    });
     (key, wait)
 }
 

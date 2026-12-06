@@ -6,16 +6,17 @@ use std::time::Duration;
 
 use ai_types::AIConversationId;
 use anyhow::{Context as _, Result, anyhow, ensure};
-use command::{Stdio, r#async::Command};
-use futures::channel::oneshot;
+use command::Stdio;
+use command::r#async::Command;
 use futures::FutureExt;
+use futures::channel::oneshot;
 use serde_json::{Value, json};
 use uuid::Uuid;
 use warp_core::ui::appearance::Appearance;
 use warp_multi_agent_api::{ResponseEvent, response_event};
 use warp_util::path::{EscapeChar, ShellFamily};
-use warpui::elements::{Container, Element, Flex, MouseStateHandle, ParentElement, Text};
 use warpui::r#async::executor::{Background, BackgroundTask};
+use warpui::elements::{Container, Element, Flex, MouseStateHandle, ParentElement, Text};
 use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::UiComponent as _;
 use warpui::{AppContext, SingletonEntity, ViewContext, ViewSpawner};
@@ -23,8 +24,10 @@ use warpui::{AppContext, SingletonEntity, ViewContext, ViewSpawner};
 use super::connection::{AcpConnection, AgentRequestHandler, InboundRequestId, RpcError};
 use super::mapping::{AcpTurnMapper, TurnEvent};
 use super::policy::{PolicyDecision, PolicyRequest};
-use super::protocol::{self, PermissionOptionKind, PermissionOutcome, PromptResponse,
-    RequestPermissionParams, RequestPermissionResponse, SessionUpdateParams, StopReason};
+use super::protocol::{
+    self, PermissionOptionKind, PermissionOutcome, PromptResponse, RequestPermissionParams,
+    RequestPermissionResponse, SessionUpdateParams, StopReason,
+};
 use super::turn_driver::stream_finished_for;
 use crate::ai::agent::CancellationReason;
 use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
@@ -42,10 +45,17 @@ pub struct RequestKey {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub enum Decision { Allow, Deny, Cancel }
+pub enum Decision {
+    Allow,
+    Deny,
+    Cancel,
+}
 
 #[derive(Clone, Debug)]
-pub enum Action { Start, Answer(RequestKey, Decision) }
+pub enum Action {
+    Start,
+    Answer(RequestKey, Decision),
+}
 
 struct Pending {
     key: RequestKey,
@@ -67,7 +77,9 @@ pub(crate) struct Pane {
 
 impl Drop for Pane {
     fn drop(&mut self) {
-        if let Some(task) = &self.task { task.abort(); }
+        if let Some(task) = &self.task {
+            task.abort();
+        }
     }
 }
 
@@ -79,14 +91,25 @@ impl Pane {
 
     fn new(adapter: PathBuf) -> Self {
         Self {
-            adapter, conversation: None, turn: None, pending: VecDeque::new(),
-            cancelling: false, status: String::new(), buttons: Default::default(), task: None,
+            adapter,
+            conversation: None,
+            turn: None,
+            pending: VecDeque::new(),
+            cancelling: false,
+            status: String::new(),
+            buttons: Default::default(),
+            task: None,
         }
     }
 
     fn answer(&mut self, key: &RequestKey, decision: Decision) -> bool {
-        let Some(request) = self.pending.front() else { return false };
-        if self.cancelling || &request.key != key || (matches!(decision, Decision::Allow) && request.allow.is_none()) {
+        let Some(request) = self.pending.front() else {
+            return false;
+        };
+        if self.cancelling
+            || &request.key != key
+            || (matches!(decision, Decision::Allow) && request.allow.is_none())
+        {
             return false;
         }
         let request = self.pending.pop_front().unwrap();
@@ -102,20 +125,37 @@ impl Pane {
     pub(crate) fn render(&self, view: &TerminalView, app: &AppContext) -> Box<dyn Element> {
         let appearance = Appearance::as_ref(app);
         let button = |label: &str, index: usize, action: Action| {
-            appearance.ui_builder().button(ButtonVariant::Outlined, self.buttons[index].clone())
-                .with_text_label(label.to_owned()).build().on_click(move |ctx, _, _| {
+            appearance
+                .ui_builder()
+                .button(ButtonVariant::Outlined, self.buttons[index].clone())
+                .with_text_label(label.to_owned())
+                .build()
+                .on_click(move |ctx, _, _| {
                     ctx.dispatch_typed_action(TerminalAction::AttendedPi(action.clone()));
-                }).finish()
+                })
+                .finish()
         };
         let mut row = Flex::row();
         let mut column = Flex::column();
-        let pending = self.pending.front().filter(|pending| {
-            view.active_conversation_id(app) == Some(pending.key.conversation)
-        });
+        let pending = self
+            .pending
+            .front()
+            .filter(|pending| view.active_conversation_id(app) == Some(pending.key.conversation));
         let label = if let Some(request) = pending {
-            for (i, (label, decision)) in [("Allow once", Decision::Allow), ("Deny", Decision::Deny), ("Cancel turn", Decision::Cancel)].into_iter().enumerate() {
+            for (i, (label, decision)) in [
+                ("Allow once", Decision::Allow),
+                ("Deny", Decision::Deny),
+                ("Cancel turn", Decision::Cancel),
+            ]
+            .into_iter()
+            .enumerate()
+            {
                 if i != 0 || request.allow.is_some() {
-                    row.add_child(button(label, i, Action::Answer(request.key.clone(), decision)));
+                    row.add_child(button(
+                        label,
+                        i,
+                        Action::Answer(request.key.clone(), decision),
+                    ));
                 }
             }
             &request.description
@@ -126,39 +166,84 @@ impl Pane {
             &self.status
         };
         if !label.is_empty() {
-            column.add_child(Text::new(label.clone(), appearance.ui_font_family(), appearance.ui_font_size())
-                .with_color(appearance.theme().foreground().into()).soft_wrap(true).finish());
+            column.add_child(
+                Text::new(
+                    label.clone(),
+                    appearance.ui_font_family(),
+                    appearance.ui_font_size(),
+                )
+                .with_color(appearance.theme().foreground().into())
+                .soft_wrap(true)
+                .finish(),
+            );
         }
         column.add_child(row.finish());
-        Container::new(column.finish()).with_uniform_padding(6.).finish()
+        Container::new(column.finish())
+            .with_uniform_padding(6.)
+            .finish()
     }
 }
 
-pub(crate) fn handle_action(view: &mut TerminalView, action: &Action, ctx: &mut ViewContext<TerminalView>) {
+pub(crate) fn handle_action(
+    view: &mut TerminalView,
+    action: &Action,
+    ctx: &mut ViewContext<TerminalView>,
+) {
     match action {
         Action::Start => start(view, ctx),
         Action::Answer(key, decision) => {
-            if view.active_conversation_id(ctx) != Some(key.conversation) { return; }
-            let Some(pane) = &mut view.attended_pi else { return };
-            if pane.answer(key, *decision) { ctx.notify(); }
+            if view.active_conversation_id(ctx) != Some(key.conversation) {
+                return;
+            }
+            let Some(pane) = &mut view.attended_pi else {
+                return;
+            };
+            if pane.answer(key, *decision) {
+                ctx.notify();
+            }
         }
     }
 }
 
 fn start(view: &mut TerminalView, ctx: &mut ViewContext<TerminalView>) {
-    let Some(pane) = &view.attended_pi else { return };
-    if pane.conversation.is_some() || view.ai_controller().as_ref(ctx).native_prompt_conversation_id().is_some() { return; }
+    let Some(pane) = &view.attended_pi else {
+        return;
+    };
+    if pane.conversation.is_some()
+        || view
+            .ai_controller()
+            .as_ref(ctx)
+            .native_prompt_conversation_id()
+            .is_some()
+    {
+        return;
+    }
     let adapter = pane.adapter.clone();
-    let Some(cwd) = view.active_session_path_if_local(ctx) else { return };
-    let escape = view.active_session_shell_type(ctx).map(ShellFamily::from).unwrap_or(ShellFamily::Posix).escape_char();
-    let conversation = view.ai_controller().update(ctx, |controller, ctx| controller.bind_native_prompt_conversation(None, ctx));
+    let Some(cwd) = view.active_session_path_if_local(ctx) else {
+        return;
+    };
+    let escape = view
+        .active_session_shell_type(ctx)
+        .map(ShellFamily::from)
+        .unwrap_or(ShellFamily::Posix)
+        .escape_char();
+    let conversation = view.ai_controller().update(ctx, |controller, ctx| {
+        controller.bind_native_prompt_conversation(None, ctx)
+    });
     let pane = view.attended_pi.as_mut().unwrap();
     pane.conversation = Some(conversation);
     pane.cancelling = false;
     pane.status = "Starting Pi".into();
-    view.enter_agent_view_for_conversation(None, AgentViewEntryOrigin::ConversationSelector, conversation, ctx);
+    view.enter_agent_view_for_conversation(
+        None,
+        AgentViewEntryOrigin::ConversationSelector,
+        conversation,
+        ctx,
+    );
     if view.active_conversation_id(ctx) != Some(conversation) {
-        view.ai_controller().update(ctx, |controller, ctx| controller.unbind_native_prompt_conversation(ctx));
+        view.ai_controller().update(ctx, |controller, ctx| {
+            controller.unbind_native_prompt_conversation(ctx)
+        });
         let pane = view.attended_pi.as_mut().unwrap();
         pane.conversation = None;
         pane.status = "Could not open the Pi conversation".into();
@@ -166,35 +251,55 @@ fn start(view: &mut TerminalView, ctx: &mut ViewContext<TerminalView>) {
         return;
     }
     let (cancel, cancels) = async_channel::unbounded();
-    view.ai_controller().update(ctx, |controller, _| controller.set_external_harness_cancel_sink(cancel.clone()));
+    view.ai_controller().update(ctx, |controller, _| {
+        controller.set_external_harness_cancel_sink(cancel.clone())
+    });
     let foreground = Arc::new(ctx.spawner());
     let background = ctx.background_executor().clone();
     let task = background.clone().spawn(async move {
-        let host = Host { conversation, escape, foreground: foreground.clone(), background, cancel };
+        let host = Host {
+            conversation,
+            escape,
+            foreground: foreground.clone(),
+            background,
+            cancel,
+        };
         let result = run(adapter, cwd, host, cancels).await;
-        let _ = foreground.spawn(move |view, ctx| {
-            let pane = view.attended_pi.as_mut().unwrap();
-            let turn = pane.turn.take();
-            pane.status = match &result {
-                Ok(reason) => format!("Pi · {reason:?}"),
-                Err(error) => format!("Pi · {error:#}"),
-            };
-            pane.pending.clear();
-            pane.conversation = None;
-            view.ai_controller().update(ctx, |controller, ctx| {
-                if let Some(turn) = turn {
-                    if matches!(result, Ok(StopReason::Cancelled)) {
-                        controller.cancel_external_harness_turn(&turn.stream_id, CancellationReason::ManuallyCancelled, ctx);
-                    } else {
-                        controller.apply_external_harness_event(&turn.stream_id, ResponseEvent {
-                            r#type: Some(response_event::Type::Finished(stream_finished_for(result.unwrap_or(StopReason::Unknown))))
-                        }, ctx);
+        let _ = foreground
+            .spawn(move |view, ctx| {
+                let pane = view.attended_pi.as_mut().unwrap();
+                let turn = pane.turn.take();
+                pane.status = match &result {
+                    Ok(reason) => format!("Pi · {reason:?}"),
+                    Err(error) => format!("Pi · {error:#}"),
+                };
+                pane.pending.clear();
+                pane.conversation = None;
+                view.ai_controller().update(ctx, |controller, ctx| {
+                    if let Some(turn) = turn {
+                        if matches!(result, Ok(StopReason::Cancelled)) {
+                            controller.cancel_external_harness_turn(
+                                &turn.stream_id,
+                                CancellationReason::ManuallyCancelled,
+                                ctx,
+                            );
+                        } else {
+                            controller.apply_external_harness_event(
+                                &turn.stream_id,
+                                ResponseEvent {
+                                    r#type: Some(response_event::Type::Finished(
+                                        stream_finished_for(result.unwrap_or(StopReason::Unknown)),
+                                    )),
+                                },
+                                ctx,
+                            );
+                        }
                     }
-                }
-                controller.unbind_native_prompt_conversation(ctx);
-            });
-            ctx.notify();
-        }).await;
+                    controller.unbind_native_prompt_conversation(ctx);
+                });
+                ctx.notify();
+            })
+            .await;
     });
     view.attended_pi.as_mut().unwrap().task = Some(task);
     ctx.notify();
@@ -208,36 +313,108 @@ struct Host {
     cancel: async_channel::Sender<ExternalHarnessCancel>,
 }
 
-async fn run(adapter: PathBuf, cwd: PathBuf, host: Host, cancels: async_channel::Receiver<ExternalHarnessCancel>) -> Result<StopReason> {
-    let Host { conversation, escape, foreground, background, cancel } = host;
-    let mut child = Command::new(adapter).current_dir(&cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).kill_on_drop(true).spawn()?;
+async fn run(
+    adapter: PathBuf,
+    cwd: PathBuf,
+    host: Host,
+    cancels: async_channel::Receiver<ExternalHarnessCancel>,
+) -> Result<StopReason> {
+    let Host {
+        conversation,
+        escape,
+        foreground,
+        background,
+        cancel,
+    } = host;
+    let mut child = Command::new(adapter)
+        .current_dir(&cwd)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()?;
     let session = Arc::new(OnceLock::new());
-    let handler = handler(foreground.clone(), conversation, session.clone(), escape, cancel);
-    let (connection, notifications) = AcpConnection::new(child.stdout.take().context("Pi stdout")?, child.stdin.take().context("Pi stdin")?, handler, &background);
-    let opened: protocol::NewSessionResponse = tokio::time::timeout(super::HANDSHAKE_TIMEOUT, async {
-        let init: protocol::InitializeResponse = connection.request(protocol::METHOD_INITIALIZE, json!({"protocolVersion":1,"clientCapabilities":{}})).await?;
-        ensure!(init.protocol_version == protocol::PROTOCOL_VERSION, "unsupported Pi ACP version");
-        connection.request(protocol::METHOD_SESSION_NEW, protocol::NewSessionParams {cwd:cwd.display().to_string(), mcp_servers: vec![]}).await
-    }).await??;
+    let handler = handler(
+        foreground.clone(),
+        conversation,
+        session.clone(),
+        escape,
+        cancel,
+    );
+    let (connection, notifications) = AcpConnection::new(
+        child.stdout.take().context("Pi stdout")?,
+        child.stdin.take().context("Pi stdin")?,
+        handler,
+        &background,
+    );
+    let opened: protocol::NewSessionResponse =
+        tokio::time::timeout(super::HANDSHAKE_TIMEOUT, async {
+            let init: protocol::InitializeResponse = connection
+                .request(
+                    protocol::METHOD_INITIALIZE,
+                    json!({"protocolVersion":1,"clientCapabilities":{}}),
+                )
+                .await?;
+            ensure!(
+                init.protocol_version == protocol::PROTOCOL_VERSION,
+                "unsupported Pi ACP version"
+            );
+            connection
+                .request(
+                    protocol::METHOD_SESSION_NEW,
+                    protocol::NewSessionParams {
+                        cwd: cwd.display().to_string(),
+                        mcp_servers: vec![],
+                    },
+                )
+                .await
+        })
+        .await??;
     let id = opened.session_id;
     session.set(id.clone()).expect("single session");
-    let request_id = foreground.spawn(move |view, ctx| {
-        let turn = view.ai_controller().update(ctx, |controller, ctx| controller.begin_external_harness_turn(conversation, None, ctx)).map_err(|e| anyhow!("{e}"))?;
-        let request = turn.request_id.clone();
-        let pane = view.attended_pi.as_mut().unwrap();
-        pane.turn = Some(turn);
-        pane.status = "Pi is running".into();
-        ctx.notify();
-        Ok::<_, anyhow::Error>(request)
-    }).await??;
+    let request_id = foreground
+        .spawn(move |view, ctx| {
+            let turn = view
+                .ai_controller()
+                .update(ctx, |controller, ctx| {
+                    controller.begin_external_harness_turn(conversation, None, ctx)
+                })
+                .map_err(|e| anyhow!("{e}"))?;
+            let request = turn.request_id.clone();
+            let pane = view.attended_pi.as_mut().unwrap();
+            pane.turn = Some(turn);
+            pane.status = "Pi is running".into();
+            ctx.notify();
+            Ok::<_, anyhow::Error>(request)
+        })
+        .await??;
     let mut mapper = AcpTurnMapper::new(Uuid::new_v4().to_string(), request_id, Default::default());
     let opening = mapper.initial_actions(PROMPT, None);
-    apply(&foreground, conversation, &mut mapper, vec![TurnEvent::Actions(opening)]).await?;
-    let mut response = connection.send_request::<_, PromptResponse>(protocol::METHOD_SESSION_PROMPT, protocol::PromptParams {
-        session_id: id.clone(), prompt: vec![protocol::ContentBlock::Text {text: PROMPT.into()}],
-    }).await?;
-    let update = |note: super::connection::InboundNotification, mapper: &mut AcpTurnMapper| -> Result<Vec<TurnEvent>> {
-        if note.method != protocol::METHOD_SESSION_UPDATE || note.params.get("sessionId").and_then(Value::as_str) != Some(id.as_str()) { return Ok(vec![]); }
+    apply(
+        &foreground,
+        conversation,
+        &mut mapper,
+        vec![TurnEvent::Actions(opening)],
+    )
+    .await?;
+    let mut response = connection
+        .send_request::<_, PromptResponse>(
+            protocol::METHOD_SESSION_PROMPT,
+            protocol::PromptParams {
+                session_id: id.clone(),
+                prompt: vec![protocol::ContentBlock::Text {
+                    text: PROMPT.into(),
+                }],
+            },
+        )
+        .await?;
+    let update = |note: super::connection::InboundNotification,
+                  mapper: &mut AcpTurnMapper|
+     -> Result<Vec<TurnEvent>> {
+        if note.method != protocol::METHOD_SESSION_UPDATE
+            || note.params.get("sessionId").and_then(Value::as_str) != Some(id.as_str())
+        {
+            return Ok(vec![]);
+        }
         let params: SessionUpdateParams = serde_json::from_value(note.params)?;
         Ok(mapper.map_update(params.update))
     };
@@ -272,79 +449,169 @@ async fn run(adapter: PathBuf, cwd: PathBuf, host: Host, cancels: async_channel:
     Ok(result.stop_reason)
 }
 
-async fn apply(foreground: &ViewSpawner<TerminalView>, conversation: AIConversationId, mapper: &mut AcpTurnMapper, events: Vec<TurnEvent>) -> Result<()> {
+async fn apply(
+    foreground: &ViewSpawner<TerminalView>,
+    conversation: AIConversationId,
+    mapper: &mut AcpTurnMapper,
+    events: Vec<TurnEvent>,
+) -> Result<()> {
     for event in events {
-        let request = foreground.spawn(move |view, ctx| {
-            let controller = view.ai_controller().clone();
-            let pane = view.attended_pi.as_mut().unwrap();
-            let turn = pane.turn.as_mut().context("Pi turn ended")?;
-            controller.update(ctx, |controller, ctx| {
-                let kind = match event {
-                    TurnEvent::Actions(actions) => response_event::Type::ClientActions(response_event::ClientActions {actions}),
-                    TurnEvent::SegmentBoundary => {
-                        controller.apply_external_harness_event(&turn.stream_id, ResponseEvent {r#type: Some(response_event::Type::Finished(stream_finished_for(StopReason::EndTurn)))}, ctx);
-                        *turn = controller.begin_external_harness_turn(conversation, None, ctx).map_err(|e| anyhow!("{e}"))?;
-                        return Ok(Some(turn.request_id.clone()));
-                    }
-                };
-                controller.apply_external_harness_event(&turn.stream_id, ResponseEvent {r#type:Some(kind)}, ctx);
-                Ok::<_, anyhow::Error>(None)
+        let request = foreground
+            .spawn(move |view, ctx| {
+                let controller = view.ai_controller().clone();
+                let pane = view.attended_pi.as_mut().unwrap();
+                let turn = pane.turn.as_mut().context("Pi turn ended")?;
+                controller.update(ctx, |controller, ctx| {
+                    let kind = match event {
+                        TurnEvent::Actions(actions) => {
+                            response_event::Type::ClientActions(response_event::ClientActions {
+                                actions,
+                            })
+                        }
+                        TurnEvent::SegmentBoundary => {
+                            controller.apply_external_harness_event(
+                                &turn.stream_id,
+                                ResponseEvent {
+                                    r#type: Some(response_event::Type::Finished(
+                                        stream_finished_for(StopReason::EndTurn),
+                                    )),
+                                },
+                                ctx,
+                            );
+                            *turn = controller
+                                .begin_external_harness_turn(conversation, None, ctx)
+                                .map_err(|e| anyhow!("{e}"))?;
+                            return Ok(Some(turn.request_id.clone()));
+                        }
+                    };
+                    controller.apply_external_harness_event(
+                        &turn.stream_id,
+                        ResponseEvent { r#type: Some(kind) },
+                        ctx,
+                    );
+                    Ok::<_, anyhow::Error>(None)
+                })
             })
-        }).await??;
-        if let Some(request) = request { mapper.start_segment(request); }
+            .await??;
+        if let Some(request) = request {
+            mapper.start_segment(request);
+        }
     }
     Ok(())
 }
 
-fn handler(foreground: Arc<ViewSpawner<TerminalView>>, conversation: AIConversationId, session: Arc<OnceLock<String>>, escape: EscapeChar, cancel: async_channel::Sender<ExternalHarnessCancel>) -> AgentRequestHandler {
+fn handler(
+    foreground: Arc<ViewSpawner<TerminalView>>,
+    conversation: AIConversationId,
+    session: Arc<OnceLock<String>>,
+    escape: EscapeChar,
+    cancel: async_channel::Sender<ExternalHarnessCancel>,
+) -> AgentRequestHandler {
     Arc::new(move |request, method, params| {
-        if method != protocol::METHOD_REQUEST_PERMISSION { return futures::future::ready(Err(RpcError::method_not_found(method))).boxed(); }
+        if method != protocol::METHOD_REQUEST_PERMISSION {
+            return futures::future::ready(Err(RpcError::method_not_found(method))).boxed();
+        }
         let foreground = foreground.clone();
         let cancel = cancel.clone();
         let session = session.get().cloned();
         async move {
-            let session = session.filter(|s| params.get("sessionId").and_then(Value::as_str) == Some(s.as_str())).ok_or_else(|| RpcError::internal("unexpected Pi session"))?;
-            let params: RequestPermissionParams = serde_json::from_value(params).map_err(RpcError::internal)?;
-            let option = |kind| params.options.iter().find(|o| o.kind == kind).map(|o| o.option_id.clone());
+            let session = session
+                .filter(|s| params.get("sessionId").and_then(Value::as_str) == Some(s.as_str()))
+                .ok_or_else(|| RpcError::internal("unexpected Pi session"))?;
+            let params: RequestPermissionParams =
+                serde_json::from_value(params).map_err(RpcError::internal)?;
+            let option = |kind| {
+                params
+                    .options
+                    .iter()
+                    .find(|o| o.kind == kind)
+                    .map(|o| o.option_id.clone())
+            };
             let allow = option(PermissionOptionKind::AllowOnce);
-            let reject = option(PermissionOptionKind::RejectOnce).or_else(|| option(PermissionOptionKind::RejectAlways));
+            let reject = option(PermissionOptionKind::RejectOnce)
+                .or_else(|| option(PermissionOptionKind::RejectAlways));
             let (answer, wait) = oneshot::channel();
-            let mut description = params.tool_call.title.clone().unwrap_or_else(|| "Pi requests permission".into());
-            if let Some(message) = params.tool_call.raw_input.as_ref().and_then(|input| input.get("message")).and_then(Value::as_str) {
+            let mut description = params
+                .tool_call
+                .title
+                .clone()
+                .unwrap_or_else(|| "Pi requests permission".into());
+            if let Some(message) = params
+                .tool_call
+                .raw_input
+                .as_ref()
+                .and_then(|input| input.get("message"))
+                .and_then(Value::as_str)
+            {
                 description.push('\n');
                 description.push_str(message);
             }
             for item in params.tool_call.content.iter().flatten() {
-                if let protocol::ToolCallContent::Content {content} = item {
+                if let protocol::ToolCallContent::Content { content } = item {
                     description.push('\n');
                     description.push_str(&content.as_text());
                 }
             }
             let policy = PolicyRequest::for_tool_call(&params.tool_call);
-            let pending = Pending {key: RequestKey {conversation, session, request, occurrence: Uuid::new_v4()}, description, allow: allow.clone(), answer};
-            let shown = foreground.spawn(move |view, ctx| {
-                let controller = view.ai_controller().as_ref(ctx);
-                if controller.native_prompt_conversation_id() != Some(conversation) || policy.is_some_and(|p| matches!(p.evaluate(controller, view.id(), escape, ctx), PolicyDecision::Deny {..})) { return false; }
-                let pane = view.attended_pi.as_mut().unwrap();
-                if pane.conversation != Some(conversation) || pane.cancelling || pane.turn.is_none() { return false; }
-                pane.pending.push_back(pending);
-                ctx.notify();
-                true
-            }).await.map_err(RpcError::internal)?;
+            let pending = Pending {
+                key: RequestKey {
+                    conversation,
+                    session,
+                    request,
+                    occurrence: Uuid::new_v4(),
+                },
+                description,
+                allow: allow.clone(),
+                answer,
+            };
+            let shown = foreground
+                .spawn(move |view, ctx| {
+                    let controller = view.ai_controller().as_ref(ctx);
+                    if controller.native_prompt_conversation_id() != Some(conversation)
+                        || policy.is_some_and(|p| {
+                            matches!(
+                                p.evaluate(controller, view.id(), escape, ctx),
+                                PolicyDecision::Deny { .. }
+                            )
+                        })
+                    {
+                        return false;
+                    }
+                    let pane = view.attended_pi.as_mut().unwrap();
+                    if pane.conversation != Some(conversation)
+                        || pane.cancelling
+                        || pane.turn.is_none()
+                    {
+                        return false;
+                    }
+                    pane.pending.push_back(pending);
+                    ctx.notify();
+                    true
+                })
+                .await
+                .map_err(RpcError::internal)?;
             let selected = if shown {
                 match wait.await {
                     Ok(Decision::Allow) => allow,
                     Ok(Decision::Deny) => reject,
                     Ok(Decision::Cancel) => {
-                        cancel.send(ExternalHarnessCancel).await.map_err(RpcError::internal)?;
+                        cancel
+                            .send(ExternalHarnessCancel)
+                            .await
+                            .map_err(RpcError::internal)?;
                         return futures::future::pending().await;
                     }
                     Err(_) => None,
                 }
-            } else { reject };
-            let outcome = selected.map_or(PermissionOutcome::Cancelled, |option_id| PermissionOutcome::Selected {option_id});
-            serde_json::to_value(RequestPermissionResponse {outcome}).map_err(RpcError::internal)
-        }.boxed()
+            } else {
+                reject
+            };
+            let outcome = selected.map_or(PermissionOutcome::Cancelled, |option_id| {
+                PermissionOutcome::Selected { option_id }
+            });
+            serde_json::to_value(RequestPermissionResponse { outcome }).map_err(RpcError::internal)
+        }
+        .boxed()
     })
 }
 

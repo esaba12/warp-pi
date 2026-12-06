@@ -15,9 +15,9 @@
 //! Local testing: `oz agent run --harness codex --harness-transport acp --share team:view
 //! --idle-on-complete 15m --prompt "..."`. For a scripted agent, put a `codex-acp` shim on
 //! `PATH` that runs `node app/src/ai/agent_sdk/driver/harness/acp/testdata/fake_agent.mjs`.
+mod attachments;
 #[cfg(all(debug_assertions, unix))]
 pub(crate) mod attended;
-mod attachments;
 mod bridge;
 mod cli_transcript;
 mod connection;
