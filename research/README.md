@@ -91,6 +91,7 @@ injection, and session restoration experiments. G1 is still open.
 | R14 Build sequence | Provisional next work | [What happens after this research](14-build-plan.md) |
 | R15 Subscriptions | Current official routes researched | [How to use Claude/ChatGPT plan allowances](15-subscription-auth.md) |
 | R16 Artifact previews | CLI visualization failure recorded; delivery contract proposed | [How visuals work outside inline chat renderers](16-artifact-previews.md) |
+| R17 Text/phone agents | Later-stage track; Photon/Twilio initial sources reviewed | [How to reach workspace agents from your phone](17-messaging-and-phone.md) |
 
 “Source reviewed” is not “feature works.” The original research completion checklist stays
 open until the relevant experiments and decisions satisfy its exit criteria.

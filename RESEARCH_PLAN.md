@@ -391,6 +391,16 @@ The detailed problem, proposed delivery contract, and eight acceptance experimen
 of R11 dashboard design and R12 packaging, with execution evidence recorded in R13.
 Do not depend exclusively on a chat-specific inline-rendering marker for any visual output.
 
+## R17 — Later-stage messaging and phone agent
+
+Research text/phone access to existing workspace agents, with Photon as a provisional
+candidate. Cover supported channels, owner pairing, session routing, offline delivery,
+duplicate events, remote approvals, voice interruption, and separate channel/model costs.
+
+See [`research/17-messaging-and-phone.md`](research/17-messaging-and-phone.md) for initial
+sources and experiments. Schedule implementation after dashboard/session recovery:
+text status first, task submission next, voice afterward. This does not block the build.
+
 ## Evidence and decision recording
 
 Create result files as work happens; planned filenames above are not completed artifacts.
@@ -426,3 +436,4 @@ commits. Commit small fixtures and redacted evidence that another developer can 
 - [ ] R14: sequenced implementation backlog
 - [ ] R15: supported subscription authentication and usage verification
 - [ ] R16: artifact previews and terminal/browser fallbacks
+- [ ] R17: later-stage text and phone integration
