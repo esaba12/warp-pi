@@ -16,7 +16,9 @@ and cancelling one left the other able to finish. [Cancellation experiment](rese
 Warp terminal panes also handled separate Pi write approvals. The compiled ACP bridge carried
 the same decisions. [Pane approval experiment](research/experiments/2026-12-06-pi-pane-approval.md)
 
-Two native conversations now hold write requests independently. The macOS debug build passed cancel, stale click, allow once, and deny against a synthetic loopback provider. Live billing and shared context remain open. See the [native acceptance run](research/experiments/2026-12-06-native-pi-approval.md)
+Two native conversations now hold write requests independently. The macOS debug build passed cancel, stale click, allow once, and deny against a synthetic loopback provider. A headless check also verified shared project instructions, revision pinning, and sibling transcript isolation with the real Pi adapters. [Run the context check](research/experiments/2026-12-06-pi-project-context.md)
+
+Live billing remains open. See the [native acceptance run](research/experiments/2026-12-06-native-pi-approval.md)
 and [workspace decisions](research/decisions/002-workspace-contract.md).
 
 The upstream Warp documentation follows.

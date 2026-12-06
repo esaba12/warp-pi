@@ -21,8 +21,8 @@ Two Warp terminal panes then handled independent pending writes. A second run th
 compiled bridge verified cancellation and approval. See the [pane approval experiment](experiments/2026-12-06-pi-pane-approval.md).
 
 The macOS debug app then displayed two independent Pi write requests in native conversations.
-Cancel, allow once, deny, and a late click passed. The next local experiment is delivery
-of the same immutable project context revision to two independent turns.
+Cancel, allow once, deny, and a late click passed. A subsequent headless check verified the same pinned context in two independent turns
+and a new revision in Beta while Alpha retained the original. [Context acceptance run](experiments/2026-12-06-pi-project-context.md)
 [Native acceptance run](experiments/2026-12-06-native-pi-approval.md) · [Current handoff](HANDOFF.md)
 
 ## Ordered tasks

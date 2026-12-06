@@ -1,8 +1,8 @@
 # Warp Pi handoff · 2026-12-06
 
-**Resume with shared project context for two manually launched Pi fixture agents.** The
-native write-approval milestone passed in the macOS OSS debug app. The implementation
-tested was `21e4c7d`. [Native acceptance run and reproduction](experiments/2026-12-06-native-pi-approval.md)
+**Resume with session ownership between turns.** Two attended Pi test panes now pin shared
+project instructions independently. The repeatable headless check runs the real adapters
+without opening Warp or taking focus. [Context acceptance run](experiments/2026-12-06-pi-project-context.md)
 
 ## What already works
 
@@ -18,14 +18,12 @@ and Git. The dashboard milestone adds agent controls to Warp’s own conversatio
 
 ## Next local experiment
 
-1. Give the two manual fixture turns the same immutable revision of project instructions.
-   Include a distinctive value in those instructions and have the local endpoint check the
-   actual request from each agent. Keep sibling transcripts private to each conversation.
-2. Display the applied revision in each conversation. Change the workspace revision while
-   one turn is open and verify that only a subsequent turn receives the update.
-3. Record observed request contents and pane state in the validation ledger. The current
-   experiment launches one adapter per turn. Keeping a session alive after hiding its
-   pane, supporting follow-ups, and restoring it after restart remain separate work.
+Keep a manually launched agent's Pi session and native conversation available for a
+follow-up task. Preserve its private history and pin the current shared revision at
+each turn boundary. Check that a sibling still sees only its own history. The current
+context fixture starts a new adapter per launch and proves revision pinning inside a
+single turn across a model/tool round trip. Use the headless acceptance command for
+this work. [Commands and evidence](experiments/2026-12-06-pi-project-context.md)
 
 The attended entry point gets its working directory from the visible terminal, binds its
 AI controller to a new conversation, and opens the conversation view. It starts the

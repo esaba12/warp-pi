@@ -27,3 +27,23 @@ Alpha’s first model request waits until Beta submits its second task. Alpha th
 a file in its own temporary home, triggering a second model request after the context
 change. Each request must contain its expected task, revision label, and instructions.
 The endpoint rejects the other agent’s private markers or an unexpected revision.
+
+## Observed on macOS arm64
+
+Two runs passed with Pi 1.8.0, pi-acp 0.0.35, and Node 22.19.0. In the repeat
+run the endpoint recorded the following messages.
+
+| Request | Pinned context | Workspace value |
+| --- | --- | --- |
+| Alpha, start | `9c2293f9bf47` | `JUNIPER-41` |
+| Beta, first task | `9c2293f9bf47` | `JUNIPER-41` |
+| Beta, new task after replacement | `775bf9d2ca28` | `COBALT-82` |
+| Alpha, tool result in the original turn | `9c2293f9bf47` | `JUNIPER-41` |
+
+Warp’s native display queries retained the matching revision labels. The endpoint found
+Alpha’s private read result in its final request and no sibling task or reply markers
+in any request. The ACP suite passed 219 tests. The opt-in headless test ran separately.
+
+Beta’s second launch created a fresh Pi session and native conversation in the same
+test pane. Follow-ups in a persistent session and graphical layout remain unverified
+by this check.
