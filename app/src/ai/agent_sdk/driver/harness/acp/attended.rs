@@ -1,6 +1,6 @@
 //! Single-turn desktop Pi experiment, enabled by the local loopback fixture.
 use std::collections::VecDeque;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -11,6 +11,7 @@ use command::r#async::Command;
 use futures::FutureExt;
 use futures::channel::oneshot;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 use warp_core::ui::appearance::Appearance;
 use warp_multi_agent_api::{ResponseEvent, response_event};
@@ -35,6 +36,26 @@ use crate::ai::blocklist::{ExternalHarnessCancel, ExternalHarnessTurn};
 use crate::terminal::view::{TerminalAction, TerminalView};
 
 const PROMPT: &str = "Write the fixture marker in this directory.";
+
+struct TurnPrompt {
+    display: String,
+    text: String,
+}
+
+impl TurnPrompt {
+    fn pin(task: &str, source: Option<&Path>) -> Result<Self> {
+        let Some(path) = source else {
+            return Ok(Self { display: task.into(), text: task.into() });
+        };
+        let instructions = std::fs::read_to_string(path)
+            .with_context(|| format!("read project instructions from {}", path.display()))?;
+        ensure!(!instructions.trim().is_empty(), "project instructions are empty");
+        let hash = format!("{:x}", Sha256::digest(instructions.as_bytes()));
+        let display = format!("{task}\n\nProject context {}", &hash[..12]);
+        let text = format!("{display}\n{instructions}");
+        Ok(Self { display, text })
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RequestKey {
@@ -66,6 +87,7 @@ struct Pending {
 
 pub(crate) struct Pane {
     adapter: PathBuf,
+    instructions_path: Option<PathBuf>,
     conversation: Option<AIConversationId>,
     turn: Option<ExternalHarnessTurn>,
     pending: VecDeque<Pending>,
@@ -92,6 +114,7 @@ impl Pane {
     fn new(adapter: PathBuf) -> Self {
         Self {
             adapter,
+            instructions_path: std::env::var_os("WARP_PI_PROJECT_INSTRUCTIONS").map(PathBuf::from),
             conversation: None,
             turn: None,
             pending: VecDeque::new(),
@@ -161,7 +184,8 @@ impl Pane {
             &request.description
         } else {
             if self.conversation.is_none() {
-                row.add_child(button("Run Pi write fixture", 0, Action::Start));
+                let label = if self.instructions_path.is_some() { "Run Pi context fixture" } else { "Run Pi write fixture" };
+                row.add_child(button(label, 0, Action::Start));
             }
             &self.status
         };
@@ -206,9 +230,17 @@ pub(crate) fn handle_action(
 }
 
 fn start(view: &mut TerminalView, ctx: &mut ViewContext<TerminalView>) {
-    let Some(pane) = &view.attended_pi else {
-        return;
+    let Some(cwd) = view.active_session_path_if_local(ctx) else { return };
+    let task = if view.attended_pi.as_ref().is_some_and(|p| p.instructions_path.is_some()) {
+        "Report the shared project instructions for this turn."
+    } else {
+        PROMPT
     };
+    start_in_directory(view, cwd, task, ctx);
+}
+
+fn start_in_directory(view: &mut TerminalView, cwd: PathBuf, task: &str, ctx: &mut ViewContext<TerminalView>) {
+    let Some(pane) = &view.attended_pi else { return };
     if pane.conversation.is_some()
         || view
             .ai_controller()
@@ -219,8 +251,13 @@ fn start(view: &mut TerminalView, ctx: &mut ViewContext<TerminalView>) {
         return;
     }
     let adapter = pane.adapter.clone();
-    let Some(cwd) = view.active_session_path_if_local(ctx) else {
-        return;
+    let prompt = match TurnPrompt::pin(task, pane.instructions_path.as_deref()) {
+        Ok(prompt) => prompt,
+        Err(error) => {
+            view.attended_pi.as_mut().unwrap().status = format!("Pi · {error:#}");
+            ctx.notify();
+            return;
+        }
     };
     let escape = view
         .active_session_shell_type(ctx)
@@ -264,7 +301,7 @@ fn start(view: &mut TerminalView, ctx: &mut ViewContext<TerminalView>) {
             background,
             cancel,
         };
-        let result = run(adapter, cwd, host, cancels).await;
+        let result = run(adapter, cwd, prompt, host, cancels).await;
         let _ = foreground
             .spawn(move |view, ctx| {
                 let pane = view.attended_pi.as_mut().unwrap();
@@ -316,6 +353,7 @@ struct Host {
 async fn run(
     adapter: PathBuf,
     cwd: PathBuf,
+    prompt: TurnPrompt,
     host: Host,
     cancels: async_channel::Receiver<ExternalHarnessCancel>,
 ) -> Result<StopReason> {
@@ -388,7 +426,7 @@ async fn run(
         })
         .await??;
     let mut mapper = AcpTurnMapper::new(Uuid::new_v4().to_string(), request_id, Default::default());
-    let opening = mapper.initial_actions(PROMPT, None);
+    let opening = mapper.initial_actions(&prompt.display, None);
     apply(
         &foreground,
         conversation,
@@ -402,7 +440,7 @@ async fn run(
             protocol::PromptParams {
                 session_id: id.clone(),
                 prompt: vec![protocol::ContentBlock::Text {
-                    text: PROMPT.into(),
+                    text: prompt.text,
                 }],
             },
         )
