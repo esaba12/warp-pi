@@ -99,7 +99,7 @@ impl Pane {
         };
         if !label.is_empty() {
             column.add_child(Text::new(label.clone(), appearance.ui_font_family(), appearance.ui_font_size())
-                .with_color(appearance.theme().foreground()).soft_wrap(true).finish());
+                .with_color(appearance.theme().foreground().into()).soft_wrap(true).finish());
         }
         column.add_child(row.finish());
         Container::new(column.finish()).with_uniform_padding(6.).finish()
@@ -141,7 +141,7 @@ fn start(view: &mut TerminalView, ctx: &mut ViewContext<TerminalView>) {
     pane.cancelling = false;
     pane.status = "Starting Pi".into();
     let foreground = Arc::new(ctx.spawner());
-    let background = ctx.background_executor();
+    let background = ctx.background_executor().clone();
     background.clone().spawn(async move {
         let result = run(adapter, cwd, conversation, escape, foreground.clone(), background).await;
         let _ = foreground.spawn(move |view, ctx| {
@@ -267,6 +267,10 @@ fn handler(foreground: Arc<ViewSpawner<TerminalView>>, conversation: AIConversat
             let reject = option(PermissionOptionKind::RejectOnce).or_else(|| option(PermissionOptionKind::RejectAlways));
             let (answer, wait) = oneshot::channel();
             let mut description = params.tool_call.title.clone().unwrap_or_else(|| "Pi requests permission".into());
+            if let Some(message) = params.tool_call.raw_input.as_ref().and_then(|input| input.get("message")).and_then(Value::as_str) {
+                description.push('\n');
+                description.push_str(message);
+            }
             for item in params.tool_call.content.iter().flatten() {
                 if let protocol::ToolCallContent::Content {content} = item {
                     description.push('\n');
