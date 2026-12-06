@@ -22,7 +22,8 @@ between unrelated CLI agent products is not the primary goal.
 - Initial upstream revision: `46ce2b203bfefa4fb11b05abffcca2dc1d22f07f`.
 
 Upstream README, engineering instructions, and license files are retained. See
-[RESEARCH.md](RESEARCH.md) for initial findings and decisions still to make.
+[RESEARCH.md](RESEARCH.md) for initial findings and decisions still to make, and
+[RESEARCH_PLAN.md](RESEARCH_PLAN.md) for the sequenced research work and exit criteria.
 
 ## First milestone
 

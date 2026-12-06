@@ -3,6 +3,9 @@
 Research date: 2026-12-06. This is an initial source inspection, not a completed
 feasibility study or an approved implementation design.
 
+The detailed work plan is in [RESEARCH_PLAN.md](RESEARCH_PLAN.md). Its experiments
+are planned work, not evidence that the capabilities already function.
+
 ## Confirmed direction
 
 Use an actual Warp fork, preserve its terminal experience, and support interchangeable
