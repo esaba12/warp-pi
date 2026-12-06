@@ -93,8 +93,8 @@ fn shared_context_reaches_independent_pi_conversations() {
             })
         };
         let revision = |app: &App, id| {
-            BlocklistAIHistoryModel::as_ref(app).conversation(&id).unwrap()
-                .initial_user_query().expect("displayed user query")
+            app.read(|ctx| BlocklistAIHistoryModel::as_ref(ctx).conversation(&id).unwrap()
+                .initial_user_query().expect("displayed user query"))
         };
         let a = launch(&mut app, &alpha, "alpha", "alpha-private-task");
         let b1 = launch(&mut app, &beta, "beta", "beta-private-first-task");
