@@ -42,6 +42,7 @@ async function main() {
     assert.ok(!body.includes((expected === first ? second : first).trim()), label + " mixed revisions");
     assert.ok(!body.includes(label === "alpha" ? "beta-private" : "alpha-private"), label + " leaked sibling transcript");
 
+    console.log(label, "request", call, "context", revision(expected), expected.trim());
     if (label === "alpha" && call === 1) {
       alphaStarted.resolve();
       await betaUpdated.promise;
@@ -53,7 +54,6 @@ async function main() {
     } else {
       assert.ok(body.includes("alpha-private-readback"), "missing Alpha's own tool result");
     }
-    console.log(label, "request", call, "context", revision(expected), expected.trim());
     res.writeHead(200, { "Content-Type": "text/event-stream" });
     if (label === "alpha" && call === 1) {
       const tool = { index: 0, id: "alpha-private-read", type: "function",
@@ -83,7 +83,7 @@ async function main() {
     await fs.writeFile(path.join(root, "next-instructions.md"), second);
     await fs.writeFile(path.join(root, "alpha", "evidence.txt"), "alpha-private-readback");
     const child = spawn("cargo", ["test", "--offline", "-p", "warp", "--lib", "--features", "gui",
-      test, "--", "--exact", "--ignored", "--nocapture"], {
+      test, "--", "--exact", "--ignored"], {
       cwd: path.resolve(__dirname, "../.."), stdio: "inherit",
       env: { ...process.env, WARP_PI_FIXTURE_ADAPTER: adapter, WARP_PI_PROJECT_INSTRUCTIONS: source },
     });
