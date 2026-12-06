@@ -22,7 +22,7 @@ function chunk(response, text, finish = null) {
   response.write("data: " + JSON.stringify(event) + "\n\n");
 }
 
-async function openAgent(root, label, port, children) {
+async function openAgent(root, label, port, children, approval) {
   const home = path.join(root, label);
   const config = path.join(home, "agent");
   await fs.mkdir(config, { recursive: true });
@@ -33,6 +33,12 @@ async function openAgent(root, label, port, children) {
     models: [{ id: "offline-test" }],
   };
   await fs.writeFile(path.join(config, "models.json"), JSON.stringify({ providers: { fixture: provider } }));
+  if (approval) {
+    await fs.mkdir(path.join(config, "extensions"));
+    await fs.copyFile(path.join(__dirname, "pi-acp-fixture-approval.ts"),
+      path.join(config, "extensions", "approval.ts"));
+    await fs.writeFile(path.join(config, "settings.json"), JSON.stringify({ defaultTools: ["write"] }));
+  }
   const child = spawn(process.execPath, [adapter], {
     cwd: home,
     env: {
@@ -56,6 +62,13 @@ async function openAgent(root, label, port, children) {
       const { value, done } = await lines.next();
       assert.ok(!done, label + " closed before expected ACP message");
       const message = JSON.parse(value);
+      if (message.method === "session/request_permission") {
+        assert.equal(message.params.sessionId, sessionId);
+        assert.ok(approval, "unexpected permission request");
+        const outcome = await approval(message.params);
+        if (outcome.outcome === "cancelled") send("session/cancel", { sessionId });
+        child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { outcome } }) + "\n");
+      }
       if (message.method === "session/update") {
         assert.equal(message.params.sessionId, sessionId);
         const update = message.params.update;
@@ -144,4 +157,7 @@ async function main() {
   }
   console.log("PASS: both agents streamed, alpha cancelled, beta finished, both adapters exited cleanly.");
 }
-main().catch((error) => { console.error(error); process.exitCode = 1; });
+module.exports = { openAgent, chunk };
+if (require.main === module) {
+  main().catch((error) => { console.error(error); process.exitCode = 1; });
+}
