@@ -380,6 +380,17 @@ recommended integration per provider. Record remaining account-specific checks e
 **Done when:** each subscription lane has a documented supported route and a live billing
 verification plan; claims of actual subscription billing require provider-side evidence.
 
+## R16 — Terminal-compatible visual artifacts
+
+The user reported an unavailable inline visualization from a CLI running through Warp.
+Investigate client capability detection, durable artifact references, native preview panes,
+browser-openable exports, text/static fallbacks, remote paths, and preview isolation.
+
+The detailed problem, proposed delivery contract, and eight acceptance experiments are in
+[`research/16-artifact-previews.md`](research/16-artifact-previews.md). Treat this as part
+of R11 dashboard design and R12 packaging, with execution evidence recorded in R13.
+Do not depend exclusively on a chat-specific inline-rendering marker for any visual output.
+
 ## Evidence and decision recording
 
 Create result files as work happens; planned filenames above are not completed artifacts.
@@ -414,3 +425,4 @@ commits. Commit small fixtures and redacted evidence that another developer can 
 - [ ] R13: acceptance evidence and baseline measurements
 - [ ] R14: sequenced implementation backlog
 - [ ] R15: supported subscription authentication and usage verification
+- [ ] R16: artifact previews and terminal/browser fallbacks

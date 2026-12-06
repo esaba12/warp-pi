@@ -90,6 +90,7 @@ injection, and session restoration experiments. G1 is still open.
 | R13 Validation | Evidence ledger and experiments queued | [What is proven versus untested](13-validation.md) |
 | R14 Build sequence | Provisional next work | [What happens after this research](14-build-plan.md) |
 | R15 Subscriptions | Current official routes researched | [How to use Claude/ChatGPT plan allowances](15-subscription-auth.md) |
+| R16 Artifact previews | CLI visualization failure recorded; delivery contract proposed | [How visuals work outside inline chat renderers](16-artifact-previews.md) |
 
 “Source reviewed” is not “feature works.” The original research completion checklist stays
 open until the relevant experiments and decisions satisfy its exit criteria.

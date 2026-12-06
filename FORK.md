@@ -15,6 +15,8 @@ visible as panes, with shared project context and independently selected models.
 - Make the agent/model dashboard a core surface: add, split, focus, hide, and reopen panes.
 - Make manual agents and agent-spawned children visible in the same workspace.
 - Research supported Claude Code and Codex subscription usage alongside API billing.
+- Make visual artifacts usable in agent panes and CLI sessions, with browser previews
+  and text fallbacks when inline rendering is unavailable.
 
 The intended experience is one consistent agent workspace with interchangeable models.
 The initial preference was one runtime. Subscription support now requires evaluating
