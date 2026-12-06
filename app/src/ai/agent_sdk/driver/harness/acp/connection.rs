@@ -98,7 +98,7 @@ impl RpcError {
 /// Answers requests the agent sends to the client (permissions, file system access). Each
 /// request runs on its own background task, so a slow answer only delays that request.
 pub(super) type AgentRequestHandler =
-    Arc<dyn Fn(&str, Value) -> BoxFuture<'static, Result<Value, RpcError>> + Send + Sync>;
+    Arc<dyn Fn(InboundRequestId, &str, Value) -> BoxFuture<'static, Result<Value, RpcError>> + Send + Sync>;
 
 /// A notification received from the agent.
 pub(super) struct InboundNotification {
@@ -460,7 +460,7 @@ fn dispatch_inbound_request(
         .and_then(Value::as_str)
         .map(str::to_owned);
     let (abort_handle, abort_registration) = AbortHandle::new_pair();
-    let answer = Abortable::new(handler(&method, params), abort_registration);
+    let answer = Abortable::new(handler(id.clone(), &method, params), abort_registration);
     inbound.lock().insert(
         id.clone(),
         InboundRequestEntry {

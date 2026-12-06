@@ -15,6 +15,8 @@
 //! Local testing: `oz agent run --harness codex --harness-transport acp --share team:view
 //! --idle-on-complete 15m --prompt "..."`. For a scripted agent, put a `codex-acp` shim on
 //! `PATH` that runs `node app/src/ai/agent_sdk/driver/harness/acp/testdata/fake_agent.mjs`.
+#[cfg(all(debug_assertions, unix))]
+pub(crate) mod attended;
 mod attachments;
 mod bridge;
 mod cli_transcript;
@@ -1598,7 +1600,7 @@ impl AgentRequestContext {
 /// loop (a background runtime thread), so file system work is moved to blocking threads to keep
 /// protocol reads flowing.
 fn agent_request_handler(context: Arc<AgentRequestContext>) -> connection::AgentRequestHandler {
-    Arc::new(move |method, params| {
+    Arc::new(move |_, method, params| {
         let context = context.clone();
         match method {
             protocol::METHOD_REQUEST_PERMISSION => {

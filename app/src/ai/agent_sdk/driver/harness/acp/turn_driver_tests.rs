@@ -654,13 +654,13 @@ impl Fixture {
 }
 
 fn rejecting_handler() -> AgentRequestHandler {
-    Arc::new(|method, _| futures::future::ready(Err(RpcError::method_not_found(method))).boxed())
+    Arc::new(|_, method, _| futures::future::ready(Err(RpcError::method_not_found(method))).boxed())
 }
 
 /// A handler that never answers permission requests, so they stay pending until the turn
 /// driver answers them itself.
 fn parking_permission_handler() -> AgentRequestHandler {
-    Arc::new(|method, _| match method {
+    Arc::new(|_, method, _| match method {
         "session/request_permission" => futures::future::pending().boxed(),
         other => futures::future::ready(Err(RpcError::method_not_found(other))).boxed(),
     })

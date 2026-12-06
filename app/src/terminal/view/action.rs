@@ -98,6 +98,8 @@ impl RememberForWarpification {
 
 #[derive(Clone)]
 pub enum TerminalAction {
+    #[cfg(all(debug_assertions, unix))]
+    AttendedPi(crate::ai::agent_sdk::driver::harness::acp::attended::Action),
     Scroll {
         delta: Lines,
     },
@@ -477,6 +479,8 @@ impl fmt::Debug for TerminalAction {
         use TerminalAction::*;
 
         match self {
+            #[cfg(all(debug_assertions, unix))]
+            AttendedPi(action) => write!(f, "{action:?}"),
             Scroll { delta } => write!(f, "Scroll {{ delta: {delta} }}"),
             AltScroll { delta, .. } => write!(f, "AltScroll {{ delta: {delta} }}"),
             SharedSessionViewerAltScroll { new_scroll_top } => write!(
