@@ -1,6 +1,7 @@
 # R04 — Runtime options: reuse the Pi integration already in Warp
 
-Date: 2026-12-06. Status: source investigation complete for this pass; runtime experiments pending.
+Date: 2026-12-06. Standalone Codex and Claude initialized, and Pi ACP created a fixture session.
+See [E00](experiments/2026-12-06-runtime-preflight.md) and the open [G1 decision](decisions/001-runtime.md).
 
 Update: subscription access is now an explicit requirement. Read
 [R15 — subscription authentication](15-subscription-auth.md) before selecting a runtime:
@@ -24,7 +25,7 @@ agents. Pi's conversation engine does not supply those product decisions automat
 - Warp source baseline: `46ce2b203bfefa4fb11b05abffcca2dc1d22f07f`.
 - Pi source inspected: [`38884a82562f5dade0a86ba838e3c6c32c440462`](https://github.com/earendil-works/pi/tree/38884a82562f5dade0a86ba838e3c6c32c440462).
 - Pi package metadata at that revision: `@earendil-works/pi-coding-agent` **1.8.0**;
-  Node engine **>=22.19.0**. This identifies inspected source, not an installed/tested release.
+  Node engine **>=22.19.0**. The local probe used this release with Node 22.19.0.
 - Context7 was used for discovery; claims below were checked against pinned GitHub docs/source.
 - The `pi-acp` repository's current `main` package metadata was also read: version 0.0.35,
   Node >=20. That adapter observation is not pinned and is not a compatibility guarantee.
@@ -40,6 +41,12 @@ agents. Pi's conversation engine does not supply those product decisions automat
 | `app/src/ai/agent_sdk/driver/harness/acp/model_config.rs:18` | Model and thought level are sent through advertised ACP config options; unsupported choices fail | An already-running pane can change model safely at any time |
 | `app/src/ai/agent_sdk/driver/harness/pi_transcript.rs:47`, `:89` | Existing session-map discovery and transcript rehydration | Crash-safe restoration without external infrastructure |
 | `app/src/ai/agent_sdk/driver/harness/acp/resume.rs:225` | Resume code has a Pi-specific transcript restoration branch | End-to-end recovery has been tested here |
+
+In the installed pi-acp 0.0.35 bundle, both session creation and loading call
+`closeAllExcept`. That method disposes the other sessions’ Pi processes. For the two-pane
+experiment, launch one adapter process per active agent. Test whether cancelling or
+closing one leaves the other responsive. This process-lifetime finding comes from source
+inspection. The fixture exercised one session.
 
 The adapter policy deserves special attention for an interactive dashboard:
 `app/src/ai/agent_sdk/driver/harness/acp/policy.rs:1` explicitly describes unattended
@@ -145,7 +152,6 @@ with independent working conversations, and should be validated with the user-fa
 | Restore | Restart preserves pane/session mapping and does not replay a completed mutation |
 | Direct RPC reference | Isolated no-credential startup/state/error/shutdown, followed later by bounded live switching |
 
-No inference calls or executable Pi spike were run in this pass. `command -v pi` found no
-installed Pi; the default Node is v20.19.4, below the inspected Pi package's engine floor.
-Resolve a project-local compatible runtime and pin both Pi and pi-acp before installation.
-No global tools, credentials, or production files were changed.
+The standalone ACP probe used pinned packages, exercised the no-provider error, and
+created a session advertising one fixture model. The next ACP baseline test runs through
+Warp and checks streamed events and approval routing. [Experiment E00](experiments/2026-12-06-runtime-preflight.md)

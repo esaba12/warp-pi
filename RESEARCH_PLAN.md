@@ -1,8 +1,11 @@
 # Warp Pi research plan
 
 Status: active. Source investigations and an environment audit are recorded under
-[`research/`](research/README.md). Runtime experiments remain pending unless a report
-explicitly records execution evidence. Initial findings are in [RESEARCH.md](RESEARCH.md).
+[`research/`](research/README.md). The macOS terminal split and restart passed, as did standalone Codex/Claude initialization
+and Pi ACP fixture session creation. Native agent integration and live tasks remain pending. See [E00](research/experiments/2026-12-06-runtime-preflight.md), the open
+[G1 decision](research/decisions/001-runtime.md), and
+[workspace defaults](research/decisions/002-workspace-contract.md).
+Initial findings are in [RESEARCH.md](RESEARCH.md).
 
 ## Objective
 
@@ -25,7 +28,8 @@ Confirmed product requirements:
 Working assumptions to validate: macOS first, local sessions, and model switching at
 completed turn boundaries. Subscription authentication is now a first-class research
 requirement (R15) and must inform runtime selection. Shared project context plus separate
-agent conversations is proposed; a single live transcript across all panes is not assumed.
+agent conversations is the reversible working default; a single live transcript across all
+panes is not assumed.
 
 ## Research sequence and gates
 

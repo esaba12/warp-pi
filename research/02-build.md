@@ -1,16 +1,15 @@
 # R02 — Build baseline
 
-Status: environment audit complete; compilation and launch blocked by missing tools.
+Status: macOS OSS build, terminal input, pane split, and clean restart passed.
 Date: 2026-12-06. Source baseline: `46ce2b203bfefa4fb11b05abffcca2dc1d22f07f`;
 research started at fork revision `49957e085de0a56695a85459760a9e3a28671383`.
 
 ## In plain language
 
-We have the actual Warp source and a usable Xcode installation. This machine does not
-yet have the Rust compiler/tool manager or Git LFS needed to build it. Free disk space
-is also low. We can continue architecture research now, but we have not proved that a
-desktop build runs. Installing the full upstream bootstrap would change much more of
-the machine than just these missing prerequisites.
+The pinned Rust toolchain, Git LFS assets, Metal Toolchain, and bundler are installed.
+The unchanged OSS app built in about 2m35s and opened its first-run window. Terminal
+input worked in both panes, and a clean restart restored a command block in each. The build used about 10 GiB in `target`
+and left 21 GiB free, so repeated clean builds need storage monitoring.
 
 ## Observed environment
 
@@ -19,18 +18,18 @@ the machine than just these missing prerequisites.
 | Architecture | Apple silicon (`arm64`) |
 | Xcode | 26.3, build 17C529 |
 | Active developer directory | `/Applications/Xcode.app/Contents/Developer` |
-| Cargo / Rust / rustup on PATH | Missing |
-| Standard user Rust installation directories | Not found in checked locations |
-| Git LFS | Missing; `git lfs version` fails |
-| Homebrew, Node, npm | Available on PATH |
-| Free disk | About 13 GiB at audit time, volume 97% full |
+| Cargo / Rust / rustup | Rust 1.100.1 installed under user Rust directories |
+| Git LFS | 3.8.1 installed; local hooks configured; all seven LFS assets fetched and verified |
+| Homebrew, Node, npm | Available; Node 22.19.0 pinned in ignored `.note/runtime-probe` |
+| cargo-bundle | 0.11.0 installed |
+| Free disk | 35 GiB before build and 21 GiB afterward |
+| Metal execution | Metal Toolchain 17C7003j installed; `xcrun metal --version` succeeds |
 | Checkout size | About 441 MiB |
 | Pinned compiler | Rust 1.100.1 (`rust-toolchain.toml`) |
-| Classifier LFS assets | Three ONNX files remain pointer files |
+| Classifier LFS assets | Three ONNX files hydrated; `git lfs fsck` passes |
 
-These observations are a preflight, not a compilation result. `cargo --version` failed
-because the command does not exist. No Rust compilation, GUI launch, SDK download,
-global package installation, login, or installed-Warp data migration was performed.
+Build and launch evidence is recorded in the [runtime preflight report](experiments/2026-12-06-runtime-preflight.md).
+No installed-Warp data migration or account login was performed.
 
 Reproduce the read-only inventory with:
 
@@ -62,32 +61,28 @@ bash research/scripts/preflight.sh
   This supports a development isolation strategy; keychain/updater/shared resources
   still need a complete audit before claiming full isolation.
 
-## Proposed minimal path to a baseline
+## Build and launch procedure that passed
 
-1. Provision sufficient build storage. No precise capacity requirement has been
-   measured; 13 GiB is a risk, not a proven minimum failure threshold. Do not remove
-   unrelated user data to make room. A larger build volume or another Mac is an option.
-2. Install the pinned Rust toolchain and required Cargo tools, preferably with
-   project-scoped caches where practical. Verify the pinned compiler is available.
-3. Install Git LFS, run `git lfs install --local` and `git lfs pull`, and verify assets.
-4. Verify Metal tools and other actual build dependencies before downloading the
-   broader release/test toolchain. Audit all Git dependency revisions for access.
-5. Build an OSS debug bundle without launching it. Skip common-skill installation.
-   Candidate command after prerequisites: `WARP_SKIP_COMMON_SKILLS_INSTALL=1
-   WARP_DATA_PROFILE=warp-pi-research ./script/run --dont-open` (one shell line).
-   This is a source-derived recipe, not a command already verified on this machine.
-6. Audit the bundle's identifiers, paths, auth storage, and updater behavior, then
-   launch the debug binary with the same profile. Verify terminal input, splits,
-   agent panels, shutdown, and restoration.
-7. Record timings, peak disk use, and exact commands so the next setup is reproducible.
-
-The current tool environment cannot write normal system/Homebrew installation paths
-without additional permission. No automatic approval rejection occurred; we have not
-attempted a broad installation. Source research and small workspace-local experiments
-can proceed independently of this setup blocker.
+1. Install pinned Rust 1.100.1 and cargo-bundle 0.11.0.
+2. Install Git LFS, initialize it for this checkout, fetch all seven objects, and run `git lfs fsck`.
+3. Install Metal Toolchain 17C7003j and verify with `xcrun metal --version`.
+4. Build the OSS debug bundle with `WARP_BIN_NAME=warp-oss`, `WARP_CHANNEL=oss`, `FEATURES=gui`,
+   `WARP_DATA_PROFILE=warp-pi-research`, and `CARGO_INCREMENTAL=0`, using `./script/macos/run --dont-open`.
+5. Verify bundle identifier `dev.warp.WarpOss` and signature, then launch `Contents/MacOS/warp-oss`
+   with the same data profile.
+6. The window rendered onboarding and the startup log confirmed terminal-server, GPU, database,
+   and workspace initialization.
+7. On the account slide, press Command-Return and then Return to skip. In the terminal,
+   run a shell marker command, split right with Command-D, then run a second marker.
+   Verify both files. Quit with Command-Q and relaunch with the same data profile.
+   The log recorded two restored terminal models, one saved block each, and two new shells.
 
 ## Still unknown
 
-Actual compile time/storage, all dependency access, Metal availability, full app-data
-isolation, first launch behavior, and GUI correctness. R02 remains blocked for execution
-until prerequisites are provisioned; it is not checked off as complete.
+Peak clean-build storage, crash recovery, and full profile isolation remain unverified.
+
+## Latest execution evidence
+
+The [2026-12-06 follow-up](experiments/2026-12-06-runtime-preflight.md) records successful
+tool installation, app build, signature verification, onboarding launch, and runtime probes.
+Pi ACP initializes; session creation stops at its provider-auth requirement when no provider is configured.

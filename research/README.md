@@ -1,7 +1,13 @@
 # Warp for agents — research briefing
 
 Updated 2026-12-06. First research wave: source and documentation review, plus a local
-environment audit. **The app and live agents have not been built or tested.**
+environment audit. Codex, Claude, and Pi ACP initialization ran without inference. The
+unchanged Warp OSS debug app restored two terminal panes after a clean restart. Pi ACP
+created a standalone fixture session. Live agents and dashboard behavior remain untested.
+
+Latest: [execution evidence](experiments/2026-12-06-runtime-preflight.md),
+[open runtime decision](decisions/001-runtime.md), and
+[adopted working defaults](decisions/002-workspace-contract.md).
 
 ## The idea we are now designing
 
@@ -30,10 +36,10 @@ must also have terminal-compatible previews and text fallbacks.
    and Codex app-server. For Claude, the clearest candidate runs unmodified Claude Code
    with the user's own sign-in. Reusing Claude subscription tokens in Pi is not the proposed
    route. No account or billing has been verified. [Official sources and caveats](15-subscription-auth.md).
-4. **“Same context” needs an explicit contract.** Proposed: shared project instructions,
+4. **“Same context” now has working defaults:** shared project instructions,
    task materials, and published findings; separate conversations per agent. New panes can
-   start fresh or branch from a selected conversation point. This remains a proposal pending
-   user feedback. [Examples](06-context.md).
+   start fresh or branch from a selected conversation point. These are now reversible
+   working defaults in [decision 002](decisions/002-workspace-contract.md). [Examples](06-context.md).
 5. **Existing automation policies cannot be reused blindly for an interactive dashboard.**
    Some adapter paths auto-allow actions that native interactive execution would ask about;
    the inspected Claude child launcher disables permission prompts. We need visible,
@@ -81,7 +87,7 @@ injection, and session restoration experiments. G1 is still open.
 | Area | Current result | Read when you want to know… |
 | --- | --- | --- |
 | R01 Scope | Dashboard journeys proposed | [What the product should do](01-scope.md) |
-| R02 Build | Audit done; toolchain/storage prerequisites unresolved | [Why the app is not running yet](02-build.md) |
+| R02 Build | macOS build, split, and terminal restore passed | [Build and launch procedure](02-build.md) |
 | R03 Runtime | Native transport and adapter boundaries traced | [What can be reused](03-warp-runtime.md) |
 | R04 Options | Existing ACP, native, RPC and SDK compared in source | [Why we have not chosen Pi RPC yet](04-runtime-options.md) |
 | R05 Providers | Source capability/auth inventory | [What provider support actually means](05-providers.md) |
@@ -92,7 +98,7 @@ injection, and session restoration experiments. G1 is still open.
 | R10 Isolation | Worktree primitives and missing guarantees identified | [How simultaneous edits stay separate](10-isolation.md) |
 | R11 Dashboard | Wireframe and native reuse map | [What the UI could look like](11-ux.md) |
 | R12 Delivery | Initial packaging/maintenance audit | [What shipping the fork involves](12-distribution.md) |
-| R13 Validation | Evidence ledger and experiments queued | [What is proven versus untested](13-validation.md) |
+| R13 Validation | Pi fixture session and two-terminal restart passed. Live agent tests remain open | [What is proven versus untested](13-validation.md) |
 | R14 Build sequence | Provisional next work | [What happens after this research](14-build-plan.md) |
 | R15 Subscriptions | Current official routes researched | [How to use Claude/ChatGPT plan allowances](15-subscription-auth.md) |
 | R16 Artifact previews | CLI visualization failure recorded; delivery contract proposed | [How visuals work outside inline chat renderers](16-artifact-previews.md) |
@@ -103,15 +109,14 @@ open until the relevant experiments and decisions satisfy its exit criteria.
 
 ## Immediate next steps
 
-1. Resolve build prerequisites: Rust/Cargo, cargo-bundle, Git LFS assets, Metal verification,
-   and sufficient storage. Current free space is about 13 GiB; no exact build requirement
-   has been measured. No global installation or disk cleanup was performed.
-2. Run no-inference startup/protocol checks for the existing official agents and Pi adapter
-   using a tested configuration-isolation strategy.
-3. Prove a two-pane native dashboard with shared context versions and independent cancellation.
-4. Deliberately verify subscription billing on the selected supported routes with bounded
-   live tasks. Never silently fall back to paid API billing.
-5. Record the runtime decision, then implement delegation and recovery against fixtures.
+1. Launch the fixture through Warp’s ACP adapter and verify session and model identity.
+2. Exercise an approval request and cancellation in two panes.
+3. Verify context delivery and agent-session restoration through the adapter.
+4. Verify subscription routing only with an explicitly selected account and bounded task.
+5. Prove two independent agent panes with shared context versions and cancellation, then add
+   read-only delegation and later isolated editing.
+
+Build evidence and measured storage are in [R02](02-build.md) and [E00](experiments/2026-12-06-runtime-preflight.md).
 
 Every report starts with a plain-language summary and ends with concrete unknowns or
 experiments. The [full research plan](../RESEARCH_PLAN.md) remains the checklist of work.

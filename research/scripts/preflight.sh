@@ -9,7 +9,7 @@ uname -m
 printf '\nDisk space:\n'
 df -h .
 printf '\nDevelopment tools:\n'
-for tool in cargo rustc rustup git-lfs node npm brew protoc cargo-bundle; do
+for tool in cargo rustc rustup git-lfs node npm brew protoc cargo-bundle codex claude pi pi-acp; do
   if command -v "$tool" >/dev/null 2>&1; then
     printf '%s: %s\n' "$tool" "$(command -v "$tool")"
   else
@@ -21,6 +21,10 @@ cat rust-toolchain.toml
 if command -v xcodebuild >/dev/null 2>&1; then
   printf '\nXcode:\n'
   xcodebuild -version
+fi
+if command -v xcrun >/dev/null 2>&1; then
+  printf '\nMetal execution check:\n'
+  xcrun metal --version || true
 fi
 printf '\nLFS pointers remaining in classifier assets:\n'
 if command -v rg >/dev/null 2>&1; then

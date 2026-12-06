@@ -13,7 +13,8 @@ The important distinction is between shared project knowledge and each agent's o
 conversation. Sharing all live conversations automatically would quickly fill model
 context and make simultaneous instructions hard to follow. The proposed design shares
 instructions, selected files, decisions, and published findings, while keeping individual
-conversations separately inspectable. This interpretation needs user validation.
+conversations separately inspectable. This is now the reversible working default in [decision 002](decisions/002-workspace-contract.md);
+user-facing behavior still needs validation.
 
 ## Confirmed user requirements
 
@@ -29,6 +30,13 @@ conversations separately inspectable. This interpretation needs user validation.
 - Visual artifacts must remain usable from the CLI through previews and text fallbacks.
 - Later-stage direction: a textable agent like Photon that coordinates the same workspace.
   The messaging provider is undecided; voice calls are optional future scope.
+
+## Delivery order
+
+[Decision 002](decisions/002-workspace-contract.md) sets the first engineering milestone:
+two manual agents, native panes, model/runtime/billing labels, shared context revisions, and
+independent cancellation on read-only fixtures. Handoff/recovery and read-only delegation
+follow as separate stages. The broader product slice below remains the target.
 
 ## Proposed first product slice
 

@@ -16,7 +16,8 @@ and voice is optional. [research/README.md](research/README.md) is the main read
 Use an actual Warp fork, preserve its terminal experience, and support interchangeable
 models within one consistent workspace. Cross-provider subagents and visible agent panes
 are core requirements. Subscription support may require several official runtimes under
-that workspace. The exact runtime choices and context-sharing contract remain open.
+that workspace. Runtime choices remain open. The context-sharing contract now has reversible working
+defaults in [decision 002](research/decisions/002-workspace-contract.md).
 
 ## Findings
 
@@ -85,12 +86,14 @@ See [R04](research/04-runtime-options.md) and [R15](research/15-subscription-aut
 6. **Distribution:** determine app identity, runtime packaging, update strategy, and
    treatment of inherited cloud integrations before distributing builds.
 
-These are proposals, not user-approved decisions.
+Runtime selection remains open in [G1](research/decisions/001-runtime.md). Context, switching,
+and staging now have working defaults in [decision 002](research/decisions/002-workspace-contract.md);
+they are not claims of implemented behavior or individually confirmed preferences.
 
 ## Next research checkpoints
 
-1. Audit build prerequisites and retrieve LFS assets; establish an unmodified build.
-2. Validate the source findings with no-inference adapter startup and capability checks.
+1. Retain the macOS build and two-pane restart procedure as the terminal baseline.
+2. Exercise the standalone runtime fixtures through Warp’s adapters.
 3. Test interactive approvals, shared context, persistence, and two independent panes.
 4. Verify supported subscription billing and model changes/handoffs with bounded live tasks.
 5. Record the runtime decision; use [R14](research/14-build-plan.md) for implementation order.
@@ -103,8 +106,11 @@ and returns its findings without conflicting file writes.
 
 ## Verification so far
 
-GitHub fork creation, local source checkout, remotes, source/documentation review, and a
-read-only build-environment audit are complete for this pass.
-No application build, live inference call, or cross-provider handoff has been tested.
+The unchanged macOS OSS app built, executed commands in two panes, and restored two
+terminal models after a clean restart. The first build left 21 GiB free. Standalone Codex
+and Claude initialized. Pi ACP reported the expected auth error with empty configuration
+and created a session with one local fixture model. Live inference, billing, and
+cross-provider handoff remain open. [Experiment E00](research/experiments/2026-12-06-runtime-preflight.md)
+
 The upstream README identifies the UI crates as MIT and the remaining repository as
 AGPL v3; the original license files are preserved in the fork.

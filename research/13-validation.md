@@ -1,28 +1,34 @@
 # R13 — Evidence ledger and next experiments
 
-Status: baseline audit and source research only. Date: 2026-12-06.
+Status: baseline audit and standalone runtime probes; unchanged Warp built and opened. Date: 2026-12-06.
 
 ## What has actually been tested
 
 | Check | Result | Limit |
 | --- | --- | --- |
-| Local fork and remotes | Existing checkout and fork configured | No app behavior established |
-| Read-only preflight script | Ran successfully | Reports missing Rust/Cargo, cargo-bundle, and LFS |
-| Xcode and disk | Xcode 26.3; about 13 GiB free | Metal availability and build storage unmeasured |
+| Local fork and remotes | Existing checkout and fork configured | — |
+| Build prerequisites | Rust 1.100.1, cargo-bundle 0.11.0, Git LFS assets, Metal Toolchain installed | First-build clean rebuild/storage not measured |
+| Xcode and disk | Xcode 26.3; 21 GiB free after first build | target used about 10 GiB; clean-build peak not measured |
+| Codex startup | 0.174.0 initialization and EOF shutdown passed | Standalone, no Warp adapter or inference |
+| Claude startup | 2.1.337 control initialization and EOF shutdown passed | Bare mode, no token source; no subscription test |
+| Pi ACP session | Local fixture returned a session ID and one model. Empty config reproduced the auth gate | No live provider or Warp adapter |
+| Terminal panes | Both marker commands ran. Clean relaunch restored two terminal models with one block each | Agent recovery and crash recovery remain open |
 | Source trace | Found native server routing, Pi/ACP integration, pane/session primitives | Source evidence, not executed behavior |
 | Official auth docs | Subscription routes and constraints recorded in R15 | No account/plan eligibility or billing verified |
 
-No app compilation/launch, provider inference, subscription authentication, concurrent
-agent execution, or crash-recovery experiment has been performed. Any dashboard concept
-shown in conversation is simulated and makes no network requests.
+No provider inference, subscription authentication, concurrent agent execution, or crash-recovery
+experiment has been performed. The proposed dashboard remains unimplemented.
+
+Full commands, configuration isolation, and limitations: [E00](experiments/2026-12-06-runtime-preflight.md).
+Working product defaults: [decision 002](decisions/002-workspace-contract.md).
 
 ## First executable experiments
 
 | Order | Experiment | Pass evidence | Dependency |
 | --- | --- | --- | --- |
-| 1 | No-inference official runtime handshake | Version, protocol initialization, supported capabilities, clean shutdown | Installed CLI and isolated configuration strategy |
-| 2 | Pi + pi-acp compatibility | Pinned versions start and exchange initialization events | Compatible Node/runtime installation |
-| 3 | Unmodified Warp GUI | OSS debug bundle launches with separate data profile | R02 toolchain/storage prerequisites |
+| 1 (standalone passed; Warp integration pending) | No-inference official runtime handshake | Version, protocol initialization, supported capabilities, clean shutdown | Installed CLI and isolated configuration strategy |
+| 2 (fixture session passed) | Pi + pi-acp compatibility | Verify events and tools through Warp | Local session fixture established |
+| 3 (macOS baseline passed) | Unmodified Warp GUI | Terminal input, split, and clean restart passed | Full profile isolation audit open |
 | 4 | Attended adapter approval | Approval-required action remains pending until the correct user's decision | Explicit policy changes in experimental integration |
 | 5 | Two visible agent panes | Independent identity/stream/cancel; shared context revision shown | Native launch + tested adapter |
 | 6 | Subscription routing smoke | Chosen official auth route, bounded task, provider-side usage evidence, no API fallback | Deliberately configured account and route |

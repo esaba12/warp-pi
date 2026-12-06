@@ -15,8 +15,9 @@ continues from another agent's notebook at a selected point. Findings can be pub
 back to the briefing desk. This keeps agents aligned without mixing simultaneous
 conversations into one unpredictable prompt.
 
-This is a proposed interpretation of the user's “same context” requirement. The user
-has not yet chosen snapshot inheritance versus automatic live transcript sharing.
+Separate conversations and versioned shared context are now working defaults under
+[decision 002](decisions/002-workspace-contract.md), following authorization to proceed.
+They remain reversible and unimplemented; runtime-specific delivery is unverified.
 
 ## What the source establishes
 
@@ -72,7 +73,12 @@ mean hidden from the user. All agent conversations should remain inspectable.
    summarization must be visible; sharing a revision does not guarantee identical token
    streams, hidden reasoning, or provider caches.
 
-## Open decisions
+## Working defaults and remaining decisions
+
+Decision 002 selects project-only context for new tasks, explicit conversation continuations,
+next-turn instruction refresh, and user acceptance before findings become shared context.
+The questions below remain validation topics; instruction precedence and canonical runtime
+storage still require evidence.
 
 - Adopt native `WARP.md` precedence or make `AGENTS.md` the primary portable format?
   Inventory existing semantics and migration effects before changing behavior.

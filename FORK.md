@@ -48,8 +48,9 @@ Claude Code/Codex integration as part of runtime selection, not after it.
 
 ## Setup status
 
-The GitHub fork and local shallow checkout are created. No runtime changes have
-been made and no app build has been attempted. Git LFS is not installed on this
-machine; LFS-managed assets remain pointers. Install Git LFS and retrieve those
-assets before claiming a complete build environment. Local checkout skipped LFS
-smudging for that checkout command only; no global Git settings were changed.
+The unchanged macOS OSS bundle built with the pinned compiler, Metal toolchain, and all
+seven verified LFS objects. Two terminal panes ran separate commands and restored a
+command block each after a clean restart. Codex and Claude initialized independently of
+Warp. Pi ACP created a session with a local fixture model. Live provider routing and
+agent recovery remain open. See the [execution report](research/experiments/2026-12-06-runtime-preflight.md)
+and [workspace defaults](research/decisions/002-workspace-contract.md).

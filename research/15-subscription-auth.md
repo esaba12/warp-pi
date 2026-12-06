@@ -1,6 +1,6 @@
 # R15 — Use existing ChatGPT and Claude subscriptions
 
-Checked: 2026-12-06. Status: official documentation and source review; no login, token
+Checked: 2026-12-06. Status: official documentation, source review, and no-inference initialization; no login, token
 inspection, credential changes, or paid inference performed. This is an integration
 research finding, not a claim that this user's account or plan has been tested.
 
@@ -101,7 +101,7 @@ At Warp revision `46ce2b203bfefa4fb11b05abffcca2dc1d22f07f`:
 | `app/src/ai/agent_sdk/driver/harness/codex.rs:77` | Checks official `codex login status` | Reuse official CLI auth boundary in a local spike |
 | Same file, `:577`, `:591` | API-key seeding is conditional on a resolved key | Audit launch environment so API credentials do not unexpectedly select billing |
 | Same file, `:659` | Config directory comes from `CODEX_HOME` or default | Separate product state without overwriting existing user settings |
-| `app/src/ai/agent_sdk/driver/harness/claude.rs:90` | Checks official Claude auth status | Existing adapter can inspect readiness through the CLI |
+| `app/src/ai/agent_sdk/driver/harness/claude_code.rs:89` | Checks official Claude auth status | Existing adapter can inspect readiness through the CLI |
 | Same file, `:722`, `:810`, `:839` | Launch setup modifies config/trust/permission-related settings | Do not reuse setup unchanged for interactive dashboard sessions |
 
 These are source observations, not evidence that credentials or subscription billing work
@@ -145,3 +145,10 @@ is undecided and voice calls are optional.
 
 No numeric task quota or concurrency entitlement is asserted here. Those depend on current
 plan/account policies and workload, and no account was inspected in this research pass.
+
+## Executed startup probes
+
+[E00](experiments/2026-12-06-runtime-preflight.md) records successful initialization and
+clean shutdown for Codex 0.174.0 and Claude Code 2.1.337. Neither probe sends a model
+request. Claude bare mode reports no token source and excludes OAuth/keychain use, so
+this does not verify subscription authentication. Account-specific billing remains pending.

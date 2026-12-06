@@ -9,14 +9,24 @@ existing external-agent integration points, and add a workspace layer that track
 and shares context. Subscription usage means the workspace probably needs more than one
 execution engine. We should prove these boundaries before implementing the full dashboard.
 
+## Latest progress
+
+The unchanged macOS app built and restored two terminal panes after a clean restart.
+Standalone Codex and Claude initialization passed. Pi ACP created a session and returned
+the local fixture model. [E00](experiments/2026-12-06-runtime-preflight.md)
+
+[G1](decisions/001-runtime.md) remains open. The next integration check is to route a
+controlled approval request through Warp and verify that only the originating pane can
+answer it. [Workspace defaults](decisions/002-workspace-contract.md)
+
 ## Ordered tasks
 
-1. **Resolve local build prerequisites.** Use R02's audited setup plan. Verify assets,
-   compiler, Metal, available disk and separate debug data paths. Pass: unchanged Warp runs.
+1. **Maintain the terminal baseline.** The macOS build, split, and clean restart passed.
+   Use [R02](02-build.md) for reproduction and storage measurements.
 2. **Prove official subscription integration boundaries.** Follow R15. Start with
    no-inference protocol initialization using isolated configuration. Pass: supported
    adapter starts without changing the user's existing agent settings or requesting a model.
-3. **Prove existing Pi/ACP reuse.** Pin compatible Node, Pi, and pi-acp. Pass: local lifecycle,
+3. **Prove existing Pi/ACP reuse.** Use the versions from E00 with a separate adapter process per agent. Pass: local lifecycle,
    event rendering, model discovery and an explicit attended-approval contract are understood.
 4. **Record G1 as a decision with evidence.** Compare native, existing adapters, direct RPC
    and SDK sidecar. Select runtime/session/tool ownership per supported route. Pass: one
@@ -46,9 +56,9 @@ provider billing silently.
 
 ## Decisions still open
 
-- Shared-context update policy and conversation inheritance defaults.
+- Validate the adopted context update/inheritance defaults against real adapter behavior.
 - Supported subscription routes for the user's actual plans.
 - Existing Pi/ACP integration versus direct RPC/SDK fallback.
 - How much native tool execution to retain for each official agent runtime.
-- Initial number of visible/running agents and concurrency limits.
+- Measure whether the initial two-running-agent limit should change.
 - Distribution identity and runtime installation/update strategy.
