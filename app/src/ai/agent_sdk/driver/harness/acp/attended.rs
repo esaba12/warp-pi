@@ -15,7 +15,7 @@ use warp_core::ui::appearance::Appearance;
 use warp_multi_agent_api::{ResponseEvent, response_event};
 use warp_util::path::{EscapeChar, ShellFamily};
 use warpui::elements::{Container, Element, Flex, MouseStateHandle, ParentElement, Text};
-use warpui::r#async::executor::Background;
+use warpui::r#async::executor::{Background, BackgroundTask};
 use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::UiComponent as _;
 use warpui::{AppContext, SingletonEntity, ViewContext, ViewSpawner};
@@ -37,6 +37,7 @@ pub struct RequestKey {
     conversation: AIConversationId,
     session: String,
     request: InboundRequestId,
+    occurrence: Uuid,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -60,15 +61,41 @@ pub(crate) struct Pane {
     cancelling: bool,
     status: String,
     buttons: [MouseStateHandle; 3],
+    task: Option<BackgroundTask>,
+}
+
+impl Drop for Pane {
+    fn drop(&mut self) {
+        if let Some(task) = &self.task { task.abort(); }
+    }
 }
 
 impl Pane {
     pub(crate) fn from_environment() -> Option<Self> {
         let adapter = PathBuf::from(std::env::var_os("WARP_PI_FIXTURE_ADAPTER")?);
-        adapter.is_absolute().then(|| Self {
+        adapter.is_absolute().then(|| Self::new(adapter))
+    }
+
+    fn new(adapter: PathBuf) -> Self {
+        Self {
             adapter, conversation: None, turn: None, pending: VecDeque::new(),
-            cancelling: false, status: String::new(), buttons: Default::default(),
-        })
+            cancelling: false, status: String::new(), buttons: Default::default(), task: None,
+        }
+    }
+
+    fn answer(&mut self, key: &RequestKey, decision: Decision) -> bool {
+        let Some(request) = self.pending.front() else { return false };
+        if self.cancelling || &request.key != key || (matches!(decision, Decision::Allow) && request.allow.is_none()) {
+            return false;
+        }
+        let request = self.pending.pop_front().unwrap();
+        self.cancelling = matches!(decision, Decision::Cancel);
+        let _ = request.answer.send(decision);
+        if self.cancelling {
+            self.pending.clear();
+            self.status = "Cancelling Pi turn".into();
+        }
+        true
     }
 
     pub(crate) fn render(&self, view: &TerminalView, app: &AppContext) -> Box<dyn Element> {
@@ -116,15 +143,7 @@ pub(crate) fn handle_action(view: &mut TerminalView, action: &Action, ctx: &mut 
         Action::Answer(key, decision) => {
             if visible_conversation(view, ctx) != Some(key.conversation) { return; }
             let Some(pane) = &mut view.attended_pi else { return };
-            if pane.cancelling || !pane.pending.front().is_some_and(|p| &p.key == key) { return; }
-            let request = pane.pending.pop_front().unwrap();
-            pane.cancelling = matches!(decision, Decision::Cancel);
-            let _ = request.answer.send(*decision);
-            if pane.cancelling {
-                pane.pending.clear();
-                pane.status = "Cancelling Pi turn".into();
-            }
-            ctx.notify();
+            if pane.answer(key, *decision) { ctx.notify(); }
         }
     }
 }
@@ -142,7 +161,7 @@ fn start(view: &mut TerminalView, ctx: &mut ViewContext<TerminalView>) {
     pane.status = "Starting Pi".into();
     let foreground = Arc::new(ctx.spawner());
     let background = ctx.background_executor().clone();
-    background.clone().spawn(async move {
+    let task = background.clone().spawn(async move {
         let result = run(adapter, cwd, conversation, escape, foreground.clone(), background).await;
         let _ = foreground.spawn(move |view, ctx| {
             let pane = view.attended_pi.as_mut().unwrap();
@@ -167,7 +186,8 @@ fn start(view: &mut TerminalView, ctx: &mut ViewContext<TerminalView>) {
             });
             ctx.notify();
         }).await;
-    }).detach();
+    });
+    view.attended_pi.as_mut().unwrap().task = Some(task);
     ctx.notify();
 }
 
@@ -278,7 +298,7 @@ fn handler(foreground: Arc<ViewSpawner<TerminalView>>, conversation: AIConversat
                 }
             }
             let policy = PolicyRequest::for_tool_call(&params.tool_call);
-            let pending = Pending {key: RequestKey {conversation, session, request}, description, allow: allow.clone(), answer};
+            let pending = Pending {key: RequestKey {conversation, session, request, occurrence: Uuid::new_v4()}, description, allow: allow.clone(), answer};
             let shown = foreground.spawn(move |view, ctx| {
                 let controller = view.ai_controller().as_ref(ctx);
                 if controller.native_prompt_conversation_id() != Some(conversation) || policy.is_some_and(|p| matches!(p.evaluate(controller, view.id(), escape, ctx), PolicyDecision::Deny {..})) { return false; }
@@ -304,3 +324,7 @@ fn handler(foreground: Arc<ViewSpawner<TerminalView>>, conversation: AIConversat
         }.boxed()
     })
 }
+
+#[cfg(test)]
+#[path = "attended_tests.rs"]
+mod tests;

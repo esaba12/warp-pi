@@ -154,7 +154,7 @@ impl Notifications {
 pub(super) struct InboundRequestId(String);
 
 impl InboundRequestId {
-    fn new(id: &Value) -> Self {
+    pub(super) fn new(id: &Value) -> Self {
         Self(id.to_string())
     }
 }
