@@ -27,7 +27,8 @@ use super::protocol::{self, PermissionOptionKind, PermissionOutcome, PromptRespo
     RequestPermissionParams, RequestPermissionResponse, SessionUpdateParams, StopReason};
 use super::turn_driver::stream_finished_for;
 use crate::ai::agent::CancellationReason;
-use crate::ai::blocklist::{BlocklistAIHistoryModel, ExternalHarnessTurn};
+use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
+use crate::ai::blocklist::{ExternalHarnessCancel, ExternalHarnessTurn};
 use crate::terminal::view::{TerminalAction, TerminalView};
 
 const PROMPT: &str = "Write the fixture marker in this directory.";
@@ -109,7 +110,7 @@ impl Pane {
         let mut row = Flex::row();
         let mut column = Flex::column();
         let pending = self.pending.front().filter(|pending| {
-            visible_conversation(view, app) == Some(pending.key.conversation)
+            view.active_conversation_id(app) == Some(pending.key.conversation)
         });
         let label = if let Some(request) = pending {
             for (i, (label, decision)) in [("Allow once", Decision::Allow), ("Deny", Decision::Deny), ("Cancel turn", Decision::Cancel)].into_iter().enumerate() {
@@ -133,15 +134,11 @@ impl Pane {
     }
 }
 
-fn visible_conversation(view: &TerminalView, app: &AppContext) -> Option<AIConversationId> {
-    view.active_conversation_id(app).or_else(|| BlocklistAIHistoryModel::as_ref(app).active_conversation_id(view.id()))
-}
-
 pub(crate) fn handle_action(view: &mut TerminalView, action: &Action, ctx: &mut ViewContext<TerminalView>) {
     match action {
         Action::Start => start(view, ctx),
         Action::Answer(key, decision) => {
-            if visible_conversation(view, ctx) != Some(key.conversation) { return; }
+            if view.active_conversation_id(ctx) != Some(key.conversation) { return; }
             let Some(pane) = &mut view.attended_pi else { return };
             if pane.answer(key, *decision) { ctx.notify(); }
         }
@@ -159,10 +156,22 @@ fn start(view: &mut TerminalView, ctx: &mut ViewContext<TerminalView>) {
     pane.conversation = Some(conversation);
     pane.cancelling = false;
     pane.status = "Starting Pi".into();
+    view.enter_agent_view_for_conversation(None, AgentViewEntryOrigin::ConversationSelector, conversation, ctx);
+    if view.active_conversation_id(ctx) != Some(conversation) {
+        view.ai_controller().update(ctx, |controller, ctx| controller.unbind_native_prompt_conversation(ctx));
+        let pane = view.attended_pi.as_mut().unwrap();
+        pane.conversation = None;
+        pane.status = "Could not open the Pi conversation".into();
+        ctx.notify();
+        return;
+    }
+    let (cancel, cancels) = async_channel::unbounded();
+    view.ai_controller().update(ctx, |controller, _| controller.set_external_harness_cancel_sink(cancel.clone()));
     let foreground = Arc::new(ctx.spawner());
     let background = ctx.background_executor().clone();
     let task = background.clone().spawn(async move {
-        let result = run(adapter, cwd, conversation, escape, foreground.clone(), background).await;
+        let host = Host { conversation, escape, foreground: foreground.clone(), background, cancel };
+        let result = run(adapter, cwd, host, cancels).await;
         let _ = foreground.spawn(move |view, ctx| {
             let pane = view.attended_pi.as_mut().unwrap();
             let turn = pane.turn.take();
@@ -191,11 +200,18 @@ fn start(view: &mut TerminalView, ctx: &mut ViewContext<TerminalView>) {
     ctx.notify();
 }
 
-async fn run(adapter: PathBuf, cwd: PathBuf, conversation: AIConversationId, escape: EscapeChar,
-    foreground: Arc<ViewSpawner<TerminalView>>, background: Arc<Background>) -> Result<StopReason> {
+struct Host {
+    conversation: AIConversationId,
+    escape: EscapeChar,
+    foreground: Arc<ViewSpawner<TerminalView>>,
+    background: Arc<Background>,
+    cancel: async_channel::Sender<ExternalHarnessCancel>,
+}
+
+async fn run(adapter: PathBuf, cwd: PathBuf, host: Host, cancels: async_channel::Receiver<ExternalHarnessCancel>) -> Result<StopReason> {
+    let Host { conversation, escape, foreground, background, cancel } = host;
     let mut child = Command::new(adapter).current_dir(&cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).kill_on_drop(true).spawn()?;
     let session = Arc::new(OnceLock::new());
-    let (cancel, cancels) = async_channel::bounded(1);
     let handler = handler(foreground.clone(), conversation, session.clone(), escape, cancel);
     let (connection, notifications) = AcpConnection::new(child.stdout.take().context("Pi stdout")?, child.stdin.take().context("Pi stdin")?, handler, &background);
     let opened: protocol::NewSessionResponse = tokio::time::timeout(super::HANDSHAKE_TIMEOUT, async {
@@ -232,7 +248,14 @@ async fn run(adapter: PathBuf, cwd: PathBuf, conversation: AIConversationId, esc
                 let events = update(note?, &mut mapper)?;
                 apply(&foreground, conversation, &mut mapper, events).await?;
             }
-            Ok(()) = cancels.recv() => {
+            Ok(ExternalHarnessCancel) = cancels.recv() => {
+                foreground.spawn(|view, ctx| {
+                    let pane = view.attended_pi.as_mut().unwrap();
+                    pane.cancelling = true;
+                    pane.pending.clear();
+                    pane.status = "Cancelling Pi turn".into();
+                    ctx.notify();
+                }).await?;
                 connection.notify(protocol::METHOD_SESSION_CANCEL, protocol::CancelParams {session_id: id.clone()}).await?;
                 connection.cancel_pending_permission_requests(&id).await;
                 break tokio::time::timeout(Duration::from_secs(15), &mut response).await??;
@@ -273,7 +296,7 @@ async fn apply(foreground: &ViewSpawner<TerminalView>, conversation: AIConversat
     Ok(())
 }
 
-fn handler(foreground: Arc<ViewSpawner<TerminalView>>, conversation: AIConversationId, session: Arc<OnceLock<String>>, escape: EscapeChar, cancel: async_channel::Sender<()>) -> AgentRequestHandler {
+fn handler(foreground: Arc<ViewSpawner<TerminalView>>, conversation: AIConversationId, session: Arc<OnceLock<String>>, escape: EscapeChar, cancel: async_channel::Sender<ExternalHarnessCancel>) -> AgentRequestHandler {
     Arc::new(move |request, method, params| {
         if method != protocol::METHOD_REQUEST_PERMISSION { return futures::future::ready(Err(RpcError::method_not_found(method))).boxed(); }
         let foreground = foreground.clone();
@@ -313,7 +336,7 @@ fn handler(foreground: Arc<ViewSpawner<TerminalView>>, conversation: AIConversat
                     Ok(Decision::Allow) => allow,
                     Ok(Decision::Deny) => reject,
                     Ok(Decision::Cancel) => {
-                        cancel.send(()).await.map_err(RpcError::internal)?;
+                        cancel.send(ExternalHarnessCancel).await.map_err(RpcError::internal)?;
                         return futures::future::pending().await;
                     }
                     Err(_) => None,
