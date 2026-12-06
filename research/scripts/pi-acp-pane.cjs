@@ -8,17 +8,9 @@ const path = require("node:path");
 const readline = require("node:readline/promises");
 const { chunk, openAgent } = require("./pi-acp-isolation.cjs");
 
-async function main() {
-  const label = process.argv[2];
-  assert.ok(["alpha", "beta"].includes(label), "pass alpha or beta");
-  const warp = process.argv[3] && path.resolve(process.argv[3]);
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "warp-pi-pane-" + label + "-"));
-  const marker = path.join(root, label, "marker.txt");
-  const children = [];
-  const input = readline.createInterface({ input: process.stdin, output: process.stdout });
+function writeFixture(label) {
   let calls = 0;
-  let decision;
-  const server = http.createServer((req, res) => {
+  return (req, res) => {
     if (req.method !== "POST" || req.url !== "/" + label + "/v1/chat/completions" || ++calls > 2) {
       res.writeHead(400).end();
       return;
@@ -38,7 +30,19 @@ async function main() {
       chunk(res, "", "stop");
     }
     res.end("data: [DONE]\n\n");
-  });
+  };
+}
+
+async function main() {
+  const label = process.argv[2];
+  assert.ok(["alpha", "beta"].includes(label), "pass alpha or beta");
+  const warp = process.argv[3] && path.resolve(process.argv[3]);
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "warp-pi-pane-" + label + "-"));
+  const marker = path.join(root, label, "marker.txt");
+  const children = [];
+  const input = readline.createInterface({ input: process.stdin, output: process.stdout });
+  let decision;
+  const server = http.createServer(writeFixture(label));
   async function approve(params) {
     assert.equal(decision, undefined, "duplicate permission request");
     assert.equal(params.toolCall.title, "Fixture write");
@@ -76,4 +80,5 @@ async function main() {
     await fs.rm(root, { recursive: true, force: true, maxRetries: 5 });
   }
 }
-main().catch((error) => { console.error(error); process.exitCode = 1; });
+module.exports = { writeFixture };
+if (require.main === module) main().catch((error) => { console.error(error); process.exitCode = 1; });

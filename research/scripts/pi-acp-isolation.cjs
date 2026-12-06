@@ -69,7 +69,7 @@ async function openTransport(home, env, children, warp) {
   }
 }
 
-async function openAgent(root, label, port, children, approval, warp) {
+async function prepareAgent(root, label, port, approval) {
   const home = path.join(root, label);
   const config = path.join(home, "agent");
   await fs.mkdir(config, { recursive: true });
@@ -86,13 +86,18 @@ async function openAgent(root, label, port, children, approval, warp) {
       path.join(config, "extensions", "approval.ts"));
     await fs.writeFile(path.join(config, "settings.json"), JSON.stringify({ defaultTools: ["write"] }));
   }
-  const { child, input, output } = await openTransport(home, {
+  return { home, env: {
       PATH: path.dirname(process.execPath) + path.delimiter + process.env.PATH,
       HOME: home, TMPDIR: root, LANG: "C.UTF-8", PI_OFFLINE: "1", NODE_DISABLE_COMPILE_CACHE: "1",
       PI_CODING_AGENT_DIR: config,
       PI_CODING_AGENT_SESSION_DIR: path.join(home, "sessions"),
       PI_ACP_PI_COMMAND: pi,
-  }, children, warp);
+  } };
+}
+
+async function openAgent(root, label, port, children, approval, warp) {
+  const { home, env } = await prepareAgent(root, label, port, approval);
+  const { child, input, output } = await openTransport(home, env, children, warp);
   const lines = readline.createInterface({ input: output })[Symbol.asyncIterator]();
   function send(method, params, id) {
     input.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
@@ -199,7 +204,7 @@ async function main() {
   }
   console.log("PASS: both agents streamed, alpha cancelled, beta finished, both adapters exited cleanly.");
 }
-module.exports = { openAgent, chunk };
+module.exports = { openAgent, prepareAgent, adapter, chunk };
 if (require.main === module) {
   main().catch((error) => { console.error(error); process.exitCode = 1; });
 }
