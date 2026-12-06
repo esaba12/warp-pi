@@ -26,7 +26,9 @@ may reference runtime sessions; they must not become a competing mutable transcr
 - Use one pi-acp 0.0.35 process per active agent for the two-pane experiment. The installed
   adapter disposes other sessions in the same process when creating or loading a session.
   Two independent adapter processes passed the [targeted cancellation test](../experiments/2026-12-06-pi-cancellation.md)
-  three times. Native pane routing and attended approvals remain open.
+  three times. The [pane approval experiment](../experiments/2026-12-06-pi-pane-approval.md) verified cancel, deny,
+  and allow with a real Pi write in terminal panes, plus cancel and allow over the Warp bridge.
+  Native conversation controls and attended policy integration remain open.
 - The unchanged macOS OSS app built and restored two terminal models after a clean quit.
   Agent session persistence and approval routing still require separate experiments.
 

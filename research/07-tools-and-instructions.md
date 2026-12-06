@@ -60,6 +60,10 @@ External harnesses own their own tool execution; Warp does not run their tools a
 only govern tool requests that the adapter actually exposes or a runtime sandbox
 actually restricts. Unreported subprocess activity is not controlled by a UI toggle.
 
+The [pane approval experiment](experiments/2026-12-06-pi-pane-approval.md) exercised a real Pi write with a temporary
+extension that requested confirmation. The extension prompt arrived with tool kind `other`.
+The native attended path needs to preserve that question for the owning conversation.
+
 ### Concrete ACP gaps for an attended dashboard
 
 - Policy explicitly allows actions native execution would ask about, except explicit

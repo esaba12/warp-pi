@@ -111,7 +111,8 @@ open until the relevant experiments and decisions satisfy its exit criteria.
 ## Immediate next steps
 
 1. Launch the fixture through Warp’s ACP adapter and verify session and model identity.
-2. Exercise an approval request and cancellation in two panes.
+2. Wire an attended approval into the native conversation view. Terminal-pane and compiled
+   bridge fixtures passed the [pane approval experiment](experiments/2026-12-06-pi-pane-approval.md).
 3. Verify context delivery and agent-session restoration through the adapter.
 4. Verify subscription routing only with an explicitly selected account and bounded task.
 5. Prove two independent agent panes with shared context versions and cancellation, then add

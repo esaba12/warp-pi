@@ -17,6 +17,9 @@ the local fixture model. [E00](experiments/2026-12-06-runtime-preflight.md)
 Two separate Pi adapters then streamed concurrently. One acknowledged cancellation while
 the other completed its turn. See the [two-agent cancellation experiment](experiments/2026-12-06-pi-cancellation.md).
 
+Two Warp terminal panes then handled independent pending writes. A second run through the
+compiled bridge verified cancellation and approval. See the [pane approval experiment](experiments/2026-12-06-pi-pane-approval.md).
+
 [G1](decisions/001-runtime.md) remains open. The next integration check is to route a
 controlled approval request through Warp and verify that only the originating pane can
 answer it. [Workspace defaults](decisions/002-workspace-contract.md)
