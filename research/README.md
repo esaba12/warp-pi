@@ -6,6 +6,8 @@ unchanged Warp OSS debug app restored two terminal panes after a clean restart. 
 ran two concurrent fixture turns. Cancelling one let the other finish in three runs.
 Native agent panes and live providers remain untested. See the [two-agent cancellation experiment](experiments/2026-12-06-pi-cancellation.md).
 
+Resume at the [implementation handoff](HANDOFF.md) for the native approval milestone.
+
 Latest: [execution evidence](experiments/2026-12-06-runtime-preflight.md),
 [open runtime decision](decisions/001-runtime.md), and
 [adopted working defaults](decisions/002-workspace-contract.md).

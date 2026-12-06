@@ -5,6 +5,8 @@ cross-provider subagents, supported Claude Code/Codex subscription access, and p
 visual artifacts. A Photon-like textable agent is a later milestone; messaging infrastructure
 is undecided and voice calls are an optional extension.
 
+Resume development from the [current handoff and native approval acceptance test](research/HANDOFF.md).
+
 Start with the [project direction](FORK.md), [research briefing](research/README.md),
 [research plan](RESEARCH_PLAN.md), and [next build steps](research/14-build-plan.md).
 Research and planning are in progress; the fork's agent features are not implemented yet.

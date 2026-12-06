@@ -21,8 +21,8 @@ Two Warp terminal panes then handled independent pending writes. A second run th
 compiled bridge verified cancellation and approval. See the [pane approval experiment](experiments/2026-12-06-pi-pane-approval.md).
 
 [G1](decisions/001-runtime.md) remains open. The next integration check is to route a
-controlled approval request through Warp and verify that only the originating pane can
-answer it. [Workspace defaults](decisions/002-workspace-contract.md)
+controlled approval request through Warp’s native conversation view. The
+[current handoff](HANDOFF.md) specifies the controls, source entry points, and two-pane acceptance test. [Workspace defaults](decisions/002-workspace-contract.md)
 
 ## Ordered tasks
 
