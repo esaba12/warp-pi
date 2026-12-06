@@ -1,9 +1,8 @@
 # Warp Pi handoff · 2026-12-06
 
-**Resume with native Pi write approvals in the Warp desktop conversation pane.** The last
-verified implementation and experiment report are on the fork’s `master` branch at
-`2c7267d`. The terminal and bridge experiments passed. The native approval controls are
-the next implementation task.
+**Resume with shared project context for two manually launched Pi fixture agents.** The
+native write-approval milestone passed in the macOS OSS debug app. The implementation
+tested was `21e4c7d`. [Native acceptance run and reproduction](experiments/2026-12-06-native-pi-approval.md)
 
 ## What already works
 
@@ -17,52 +16,22 @@ the next implementation task.
 Warp can already serve as the terminal for development, including running Codex, tests,
 and Git. The dashboard milestone adds agent controls to Warp’s own conversation view.
 
-## First change in the next session
+## Next local experiment
 
-1. Trace how an attended Pi run gets bound to its Warp conversation and terminal driver.
-   The existing local child launcher filters out Pi. The compiled bridge experiment
-   supplied its own client, so the native launch and conversation binding still need
-   verification. [Local child launcher](../app/src/pane_group/pane/local_harness_launch.rs)
-2. In the attended path, keep the incoming ACP permission request pending and show
-   **Allow once**, **Deny**, and **Cancel turn** in the originating conversation. Bind the
-   action to that conversation, ACP session, and request ID when the request arrives.
-   Keyboard focus can move to another pane while the request is pending.
-3. Resolve each request once. Allow once grants the displayed operation. Deny rejects it.
-   Cancel turn retires that turn’s prompt and cancels the turn. A late click after
-   cancellation must have no effect. Preserve explicit policy denials.
-4. Exercise the native controls with the existing loopback write fixture and update the
-   [validation ledger](13-validation.md) with the observed file contents and turn outcomes.
+1. Give the two manual fixture turns the same immutable revision of project instructions.
+   Include a distinctive value in those instructions and have the local endpoint check the
+   actual request from each agent. Keep sibling transcripts private to each conversation.
+2. Display the applied revision in each conversation. Change the workspace revision while
+   one turn is open and verify that only a subsequent turn receives the update.
+3. Record observed request contents and pane state in the validation ledger. The current
+   experiment launches one adapter per turn. Keeping a session alive after hiding its
+   pane, supporting follow-ups, and restoring it after restart remain separate work.
 
-**Where to start reading.** In `acp/mod.rs`, `agent_request_handler` dispatches permission
-requests and `answer_permission_request` applies the unattended policy. Pi reports the
-fixture confirmation as tool kind `other`, which that handler currently allows. The
-connection already tracks pending requests and supports session-scoped cancellation.
-An existing regression test exercises cancellation while another session has a pending
-request, including a late handler answer. [Handler](../app/src/ai/agent_sdk/driver/harness/acp/mod.rs)
-· [Policy](../app/src/ai/agent_sdk/driver/harness/acp/policy.rs)
-· [Connection](../app/src/ai/agent_sdk/driver/harness/acp/connection.rs)
-· [Connection tests](../app/src/ai/agent_sdk/driver/harness/acp/connection_tests.rs)
-
-## Native acceptance test
-
-Open Alpha and Beta and wait for both conversations to display a pending write. Verify
-both marker files are absent. Cancel Alpha, then attempt to act on its retired request.
-Alpha must report `cancelled` and its file must remain absent. Beta must still be waiting.
-Approve Beta once and verify its marker contains `beta` and its turn ends with `end_turn`.
-In a separate run, deny a pending write and verify its marker stays absent. Record which
-native controls were used. The existing reference client prints its own prompt.
-
-To reproduce the reference behavior, run these commands from the repository root, one in
-each terminal pane. The preflight report above contains the pinned package install command
-for a fresh checkout. The local model endpoint uses synthetic replies and temporary homes.
-
-```sh
-.note/runtime-probe/node_modules/node/bin/node research/scripts/pi-acp-pane.cjs alpha
-.note/runtime-probe/node_modules/node/bin/node research/scripts/pi-acp-pane.cjs beta
-```
-
-Append `target/debug/bundle/osx/WarpOss.app/Contents/MacOS/warp-oss` to each command
-to exercise the compiled bridge. The development profile used was `warp-pi-research`.
+The attended entry point gets its working directory from the visible terminal, binds its
+AI controller to a new conversation, and opens the conversation view. It starts the
+opt-in adapter directly over stdio. The unattended ACP runner uses a terminal driver,
+a bridge, and server conversation registration. The hidden-child launcher still handles
+delegated terminal processes. [Desktop implementation](../app/src/ai/agent_sdk/driver/harness/acp/attended.rs)
 
 ## Working agreements and later scope
 

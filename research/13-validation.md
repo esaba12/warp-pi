@@ -1,6 +1,6 @@
 # R13 — Evidence ledger and next experiments
 
-Status: baseline audit and standalone runtime probes; unchanged Warp built and opened. Date: 2026-12-06.
+Status: macOS desktop attended Pi write approval passed with a synthetic provider. Date: 2026-12-06.
 
 ## What has actually been tested
 
@@ -12,8 +12,9 @@ Status: baseline audit and standalone runtime probes; unchanged Warp built and o
 | Codex startup | 0.174.0 initialization and EOF shutdown passed | Standalone, no Warp adapter or inference |
 | Claude startup | 2.1.337 control initialization and EOF shutdown passed | Bare mode, no token source; no subscription test |
 | Pi ACP session | Local fixture returned a session ID and one model. Empty config reproduced the auth gate | No live provider or Warp adapter |
-| Pi concurrent turns | Both streamed, Alpha cancelled, Beta completed in three runs | Local synthetic replies over ACP. Warp UI routing remains open |
+| Pi concurrent turns | Both streamed, Alpha cancelled, Beta completed in three runs | Local synthetic replies over ACP. See native Pi conversations below for UI routing |
 | Pi attended write fixture | Cancel and deny left the marker absent. Approving in the sibling pane wrote its expected contents. The compiled bridge also passed the cancel/allow pair | Research client supplied the prompt. See the [pane approval experiment](experiments/2026-12-06-pi-pane-approval.md) |
+| Native Pi conversations | Both writes waited. Cancel and a late click left Alpha absent. Allow once wrote exactly `beta`. A separate Deny ended the turn with its marker absent. | macOS arm64 debug build, single-turn local fixture. [Native acceptance run](experiments/2026-12-06-native-pi-approval.md) |
 | Terminal panes | Both marker commands ran. Clean relaunch restored two terminal models with one block each | Agent recovery and crash recovery remain open |
 | Source trace | Found native server routing, Pi/ACP integration, pane/session primitives | Source evidence, not executed behavior |
 | Official auth docs | Subscription routes and constraints recorded in R15 | No account/plan eligibility or billing verified |
@@ -31,7 +32,7 @@ Working product defaults: [decision 002](decisions/002-workspace-contract.md).
 | 1 (standalone passed; Warp integration pending) | No-inference official runtime handshake | Version, protocol initialization, supported capabilities, clean shutdown | Installed CLI and isolated configuration strategy |
 | 2 (fixture session passed) | Pi + pi-acp compatibility | Verify events and tools through Warp | Local session fixture established |
 | 3 (macOS baseline passed) | Unmodified Warp GUI | Terminal input, split, and clean restart passed | Full profile isolation audit open |
-| 4 | Attended adapter approval | Approval-required action remains pending until the correct user's decision | Explicit policy changes in experimental integration |
+| 4 (Pi fixture passed) | Attended adapter approval | Approval-required action remains pending until the correct user's decision | Explicit policy changes in experimental integration |
 | 5 | Two visible agent panes | Independent identity/stream/cancel; shared context revision shown | Native launch + tested adapter |
 | 6 | Subscription routing smoke | Chosen official auth route, bounded task, provider-side usage evidence, no API fallback | Deliberately configured account and route |
 | 7 | Context handoff | Receiving agent gets instructions, task, and evidence; no repeated edit | Canonical context manifest + adapter injection |

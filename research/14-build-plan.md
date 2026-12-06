@@ -20,9 +20,10 @@ the other completed its turn. See the [two-agent cancellation experiment](experi
 Two Warp terminal panes then handled independent pending writes. A second run through the
 compiled bridge verified cancellation and approval. See the [pane approval experiment](experiments/2026-12-06-pi-pane-approval.md).
 
-[G1](decisions/001-runtime.md) remains open. The next integration check is to route a
-controlled approval request through Warp’s native conversation view. The
-[current handoff](HANDOFF.md) specifies the controls, source entry points, and two-pane acceptance test. [Workspace defaults](decisions/002-workspace-contract.md)
+The macOS debug app then displayed two independent Pi write requests in native conversations.
+Cancel, allow once, deny, and a late click passed. The next local experiment is delivery
+of the same immutable project context revision to two independent turns.
+[Native acceptance run](experiments/2026-12-06-native-pi-approval.md) · [Current handoff](HANDOFF.md)
 
 ## Ordered tasks
 

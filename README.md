@@ -5,18 +5,18 @@ cross-provider subagents, supported Claude Code/Codex subscription access, and p
 visual artifacts. A Photon-like textable agent is a later milestone; messaging infrastructure
 is undecided and voice calls are an optional extension.
 
-Resume development from the [current handoff and native approval acceptance test](research/HANDOFF.md).
+Resume development from the [current handoff](research/HANDOFF.md).
 
 Start with the [project direction](FORK.md), [research briefing](research/README.md),
 [research plan](RESEARCH_PLAN.md), and [next build steps](research/14-build-plan.md).
-Research and planning are in progress; the fork's agent features are not implemented yet.
+The first desktop experiment runs an attended Pi turn in a native conversation.
 Warp OSS built on macOS and restored two terminal panes after a clean restart. Standalone
 Codex and Claude initialized. Two Pi ACP agents streamed local fixture replies concurrently,
 and cancelling one left the other able to finish. [Cancellation experiment](research/experiments/2026-12-06-pi-cancellation.md)
 Warp terminal panes also handled separate Pi write approvals. The compiled ACP bridge carried
 the same decisions. [Pane approval experiment](research/experiments/2026-12-06-pi-pane-approval.md)
 
-Live provider calls and native dashboard controls remain pending. See the [latest evidence](research/experiments/2026-12-06-runtime-preflight.md)
+Two native conversations now hold write requests independently. The macOS debug build passed cancel, stale click, allow once, and deny against a synthetic loopback provider. Live billing and shared context remain open. See the [native acceptance run](research/experiments/2026-12-06-native-pi-approval.md)
 and [workspace decisions](research/decisions/002-workspace-contract.md).
 
 The upstream Warp documentation follows.
