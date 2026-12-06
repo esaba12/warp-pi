@@ -4,9 +4,9 @@ Updated 2026-12-06. First research wave: source and documentation review, plus a
 environment audit. Codex, Claude, and Pi ACP initialization ran without inference. The
 unchanged Warp OSS debug app restored two terminal panes after a clean restart. Pi ACP
 ran two concurrent fixture turns. Cancelling one let the other finish in three runs.
-Native agent panes and live providers remain untested. See the [two-agent cancellation experiment](experiments/2026-12-06-pi-cancellation.md).
+Native write approvals subsequently passed in the desktop app. A headless check with real Pi adapters verified per-turn context revisions and sibling-history isolation. Live provider billing remains open. [Desktop approvals](experiments/2026-12-06-native-pi-approval.md) · [Headless context check](experiments/2026-12-06-pi-project-context.md)
 
-Resume at the [implementation handoff](HANDOFF.md) for the native approval milestone.
+Resume at the [implementation handoff](HANDOFF.md) to pick up same-session follow-ups.
 
 Latest: [execution evidence](experiments/2026-12-06-runtime-preflight.md),
 [open runtime decision](decisions/001-runtime.md), and

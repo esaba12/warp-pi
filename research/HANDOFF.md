@@ -1,8 +1,27 @@
 # Warp Pi handoff · 2026-12-06
 
-**Resume with session ownership between turns.** Two attended Pi test panes now pin shared
-project instructions independently. The repeatable headless check runs the real adapters
-without opening Warp or taking focus. [Context acceptance run](experiments/2026-12-06-pi-project-context.md)
+**Next task: send Beta a second prompt through its existing Pi session and Warp conversation.**
+The last verified implementation is `74f1e58` on the fork’s `master` branch. Beta currently
+starts a new adapter and conversation for its second task. Alpha already keeps its instructions
+pinned across a tool call while Beta picks up updated instructions.
+
+## Verify without taking over a tab
+
+Run from the repository root. The pinned packages are installed under `.note/runtime-probe`
+in this checkout. The fixture uses test windows in memory, real Pi adapters, and a loopback
+provider. It does not need mouse clicks, keystrokes, or a provider login.
+
+```sh
+source ~/.cargo/env
+CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 \
+  .note/runtime-probe/node_modules/node/bin/node research/scripts/pi-acp-context.cjs
+```
+
+The last run observed `JUNIPER-41` in both initial requests, `COBALT-82` in Beta’s new
+task, and `JUNIPER-41` again in Alpha’s tool-result request. The conversation labels
+matched and all four requests passed the sibling-history check. The regular ACP suite
+passed 219 tests, the opt-in headless test passed separately, and targeted Clippy passed.
+[Full results and prerequisites](experiments/2026-12-06-pi-project-context.md)
 
 ## What already works
 
@@ -13,17 +32,20 @@ without opening Warp or taking focus. [Context acceptance run](experiments/2026-
 | Concurrent Pi turns | Both agents streamed loopback replies. Alpha acknowledged cancellation and Beta finished in three consecutive runs. Use one pi-acp process per active agent with this adapter version. [Cancellation experiment](experiments/2026-12-06-pi-cancellation.md) |
 | Attended write in Warp terminals | Each pane’s research client displayed its own pending request. Cancel and deny left Alpha’s temporary marker absent. Approving Beta wrote the expected contents. A separate two-session run verified cancel and allow through the compiled Warp ACP bridge. [Pane approval experiment](experiments/2026-12-06-pi-pane-approval.md) |
 
-Warp can already serve as the terminal for development, including running Codex, tests,
-and Git. The dashboard milestone adds agent controls to Warp’s own conversation view.
+Native **Allow once**, **Deny**, and **Cancel turn** also passed in the macOS desktop app.
+[Native approval acceptance run](experiments/2026-12-06-native-pi-approval.md)
 
 ## Next local experiment
 
-Keep a manually launched agent's Pi session and native conversation available for a
-follow-up task. Preserve its private history and pin the current shared revision at
-each turn boundary. Check that a sibling still sees only its own history. The current
-context fixture starts a new adapter per launch and proves revision pinning inside a
-single turn across a model/tool round trip. Use the headless acceptance command for
-this work. [Commands and evidence](experiments/2026-12-06-pi-project-context.md)
+1. Trace the lifetime in `start_in_directory` and `run`. Today the runner closes the
+   connection after the prompt returns, and the completion callback unbinds the conversation.
+   Keep the adapter, ACP session ID, and native conversation ID available for Beta’s follow-up.
+2. Extend the headless fixture. Give Beta a private value on turn one, change the shared
+   instructions while Alpha is waiting, and send Beta a second prompt. Verify the same
+   session and conversation IDs, Beta’s own earlier value, and the new revision label.
+   Alpha’s in-flight turn should retain its original label and receive none of Beta’s history.
+3. Keep the existing fresh-launch isolation case. It checks that creating a new conversation
+   starts with fresh history. Record the follow-up result separately. [Native test](../app/src/ai/agent_sdk/driver/harness/acp/attended_tests.rs) · [Provider request checks](scripts/pi-acp-context.cjs)
 
 The attended entry point gets its working directory from the visible terminal, binds its
 AI controller to a new conversation, and opens the conversation view. It starts the

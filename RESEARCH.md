@@ -94,7 +94,7 @@ they are not claims of implemented behavior or individually confirmed preference
 
 1. Retain the macOS build and two-pane restart procedure as the terminal baseline.
 2. Exercise the standalone runtime fixtures through Warp’s adapters.
-3. Test interactive approvals, shared context, persistence, and two independent panes.
+3. Verify same-session follow-ups, then session retention and recovery. Native Pi approvals and single-turn shared context have passed their fixture checks.
 4. Verify supported subscription billing and model changes/handoffs with bounded live tasks.
 5. Record the runtime decision; use [R14](research/14-build-plan.md) for implementation order.
 6. Later, investigate a textable workspace agent as described in [R17](research/17-messaging-and-phone.md).
@@ -111,6 +111,9 @@ terminal models after a clean restart. The first build left 21 GiB free. Standal
 and Claude initialized. Pi ACP reported the expected auth error with empty configuration
 and created a session with one local fixture model. Live inference, billing, and
 cross-provider handoff remain open. [Experiment E00](research/experiments/2026-12-06-runtime-preflight.md)
+
+The current handoff includes the headless rerun command and the next same-session
+acceptance case. [Implementation handoff](research/HANDOFF.md)
 
 The upstream README identifies the UI crates as MIT and the remaining repository as
 AGPL v3; the original license files are preserved in the fork.
