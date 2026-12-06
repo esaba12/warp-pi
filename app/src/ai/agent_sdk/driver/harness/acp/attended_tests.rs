@@ -2,6 +2,7 @@ use instant::Instant;
 use warpui::{App, ViewHandle};
 
 use super::*;
+use crate::ai::agent::AIAgentInput;
 use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::test_util::add_window_with_terminal;
 use crate::test_util::terminal::initialize_app_for_terminal_view;
@@ -91,65 +92,69 @@ fn shared_context_reaches_independent_pi_conversations() {
         let launch =
             |app: &mut App, terminal: &ViewHandle<TerminalView>, name: &str, task: &str| {
                 terminal.update(app, |view, ctx| {
-                    start_in_directory(view, root.join(name), task, ctx);
+                    start_turn(view, Launch::New(root.join(name)), task, ctx);
                     view.active_conversation_id(ctx)
                         .expect("fixture conversation")
                 })
             };
-        let revision = |app: &App, id| {
+        let queries = |app: &App, id| {
             app.read(|ctx| {
                 BlocklistAIHistoryModel::as_ref(ctx)
                     .conversation(&id)
                     .unwrap()
-                    .initial_user_query()
-                    .expect("displayed user query")
+                    .root_task_exchanges()
+                    .flat_map(|exchange| exchange.input.iter())
+                    .filter_map(|input| match input {
+                        AIAgentInput::UserQuery { query, .. } => Some(query.clone()),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+            })
+        };
+        let beta_session = |app: &App| {
+            beta.read(app, |view, ctx| {
+                let session = view.attended_pi.as_ref().unwrap().idle_session.as_ref().unwrap();
+                assert_eq!(view.active_conversation_id(ctx), Some(session.conversation));
+                (session.conversation, session.id.clone(), session._child.id())
             })
         };
         let a = launch(&mut app, &alpha, "alpha", "alpha-private-task");
-        let b1 = launch(&mut app, &beta, "beta", "beta-private-first-task");
+        let b = launch(&mut app, &beta, "beta", "beta-private-first-task");
         finish(&mut app, &beta).await;
-        let first = std::fs::read(&source).unwrap();
-        let first_hash = format!("{:x}", Sha256::digest(first));
-        assert_eq!(
-            revision(&app, a),
-            format!(
-                "alpha-private-task\n\nProject context {}",
-                &first_hash[..12]
-            )
-        );
-        assert_eq!(
-            revision(&app, b1),
-            format!(
-                "beta-private-first-task\n\nProject context {}",
-                &first_hash[..12]
-            )
-        );
+        let first_session = beta_session(&app);
+        assert_eq!(first_session.0, b);
+        assert_ne!(a, b);
+        let first_hash = format!("{:x}", Sha256::digest(std::fs::read(&source).unwrap()));
+        let alpha_query = format!("alpha-private-task\n\nProject context {}", &first_hash[..12]);
+        let beta_query = format!("beta-private-first-task\n\nProject context {}", &first_hash[..12]);
+        assert_eq!(queries(&app, a), [alpha_query.clone()]);
+        assert_eq!(queries(&app, b), [beta_query.clone()]);
         assert!(alpha.read(
             &app,
             |view, _| view.attended_pi.as_ref().unwrap().conversation == Some(a)
         ));
 
         std::fs::rename(root.join("next-instructions.md"), &source).unwrap();
-        let b2 = launch(&mut app, &beta, "beta", "beta-private-second-task");
-        finish(&mut app, &beta).await;
-        finish(&mut app, &alpha).await;
         let second_hash = format!("{:x}", Sha256::digest(std::fs::read(&source).unwrap()));
-        assert_ne!(a, b1);
-        assert_ne!(b1, b2);
         assert_ne!(first_hash, second_hash);
-        assert_eq!(
-            revision(&app, a),
-            format!(
-                "alpha-private-task\n\nProject context {}",
-                &first_hash[..12]
-            )
-        );
-        assert_eq!(
-            revision(&app, b2),
-            format!(
-                "beta-private-second-task\n\nProject context {}",
-                &second_hash[..12]
-            )
-        );
+        beta.update(&mut app, |view, ctx| {
+            start_turn(view, Launch::FollowUp(b), "beta-private-follow-up", ctx);
+        });
+        finish(&mut app, &beta).await;
+        assert_eq!(beta_session(&app), first_session);
+        assert_eq!(queries(&app, b), [
+            beta_query,
+            format!("beta-private-follow-up\n\nProject context {}", &second_hash[..12]),
+        ]);
+        finish(&mut app, &alpha).await;
+        assert_eq!(queries(&app, a), [alpha_query]);
+
+        let fresh = launch(&mut app, &beta, "beta", "beta-private-second-task");
+        finish(&mut app, &beta).await;
+        assert_ne!(fresh, b);
+        assert_ne!(beta_session(&app).1, first_session.1);
+        assert_eq!(queries(&app, fresh), [
+            format!("beta-private-second-task\n\nProject context {}", &second_hash[..12])
+        ]);
     });
 }

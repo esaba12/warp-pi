@@ -27,19 +27,19 @@ async function main() {
     assert.ok(match && req.method === "POST", "unexpected model route");
     const label = match[1];
     const call = ++counts[label];
-    assert.ok(call <= 2, "unexpected extra model request");
+    assert.ok(call <= (label === "beta" ? 3 : 2), "unexpected extra model request");
     const parts = [];
     for await (const part of req) parts.push(part);
     const { messages } = JSON.parse(Buffer.concat(parts).toString());
     const body = JSON.stringify(messages);
-    const expected = label === "beta" && call === 2 ? second : first;
+    const expected = label === "beta" && call >= 2 ? second : first;
     const task = label === "alpha" ? "alpha-private-task"
-      : call === 1 ? "beta-private-first-task" : "beta-private-second-task";
+      : ["beta-private-first-task", "beta-private-follow-up", "beta-private-second-task"][call - 1];
     const user = messages.filter(message => message.role === "user")
-      .map(message => JSON.stringify(message.content)).join("\n");
+      .map(message => JSON.stringify(message.content)).at(-1);
     assert.ok(user.includes(task) && user.includes(expected.trim()) && user.includes(revision(expected)),
       label + " missing pinned instructions in user message");
-    assert.ok(!body.includes((expected === first ? second : first).trim()), label + " mixed revisions");
+    assert.ok(!user.includes((expected === first ? second : first).trim()), label + " mixed revisions");
     assert.ok(!body.includes(label === "alpha" ? "beta-private" : "alpha-private"), label + " leaked sibling transcript");
 
     console.log(label, "request", call, "context", revision(expected), expected.trim());
@@ -48,9 +48,16 @@ async function main() {
       await betaUpdated.promise;
     } else if (label === "beta" && call === 1) {
       await alphaStarted.promise;
-    } else if (label === "beta") {
-      assert.ok(!body.includes("beta-private-first"), "new Beta conversation inherited previous turn");
+    } else if (label === "beta" && call === 2) {
+      assert.ok(messages.some(message => message.role === "assistant" &&
+        JSON.stringify(message.content).includes("beta-private-ORCHID-73")), "missing Beta's earlier reply");
+      assert.ok(body.includes("beta-private-first-task") && body.includes(first.trim()),
+        "missing Beta's earlier user query");
       betaUpdated.resolve();
+    } else if (label === "beta") {
+      for (const stale of ["beta-private-first", "beta-private-ORCHID-73", "beta-private-follow-up", first.trim()]) {
+        assert.ok(!body.includes(stale), "new Beta conversation inherited " + stale);
+      }
     } else {
       assert.ok(body.includes("alpha-private-readback"), "missing Alpha's own tool result");
     }
@@ -63,7 +70,7 @@ async function main() {
           finish_reason: null }] }) + "\n\n");
       chunk(res, "", "tool_calls");
     } else {
-      chunk(res, task + "-reply");
+      chunk(res, label === "beta" && call === 1 ? "beta-private-ORCHID-73" : task + "-reply");
       chunk(res, "", "stop");
     }
     res.end("data: [DONE]\n\n");
@@ -90,8 +97,8 @@ async function main() {
     const [exitCode] = await once(child, "close");
     assert.deepEqual(errors, []);
     assert.equal(exitCode, 0, "Warp conversation test failed");
-    assert.deepEqual(counts, { alpha: 2, beta: 2 });
-    console.log("PASS: pinned revisions, native conversation labels, and sibling isolation");
+    assert.deepEqual(counts, { alpha: 2, beta: 3 });
+    console.log("PASS: same-session history and revision labels, sibling isolation, and fresh-launch isolation");
   } finally {
     server.closeAllConnections();
     server.close();
