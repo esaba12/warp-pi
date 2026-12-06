@@ -3,15 +3,24 @@
 Working name for a Warp fork that keeps the native terminal experience and adds a
 consistent agent environment across models and providers.
 
+The product direction is **Warp for agents**: a native workspace where agents are
+visible as panes, with shared project context and independently selected models.
+
 ## Product direction
 
 - Switch providers and models within a conversation while retaining working context.
 - Share project instructions (`AGENTS.md`), tools, permissions, and session history.
 - Let an agent delegate to subagents with independently selected providers and models.
 - Keep sessions on disk and resume them after restarting the application.
+- Make the agent/model dashboard a core surface: add, split, focus, hide, and reopen panes.
+- Make manual agents and agent-spawned children visible in the same workspace.
+- Research supported Claude Code and Codex subscription usage alongside API billing.
 
-The intended experience is one agent runtime with interchangeable models. Selecting
-between unrelated CLI agent products is not the primary goal.
+The intended experience is one consistent agent workspace with interchangeable models.
+The initial preference was one runtime. Subscription support now requires evaluating
+official agent integrations too; runtime uniformity must not be promised at the cost
+of unsupported authentication. Context sharing across different runtimes may require
+an explicit handoff, while model changes within one runtime may preserve its session.
 
 ## Repository
 
@@ -24,12 +33,14 @@ between unrelated CLI agent products is not the primary goal.
 Upstream README, engineering instructions, and license files are retained. See
 [RESEARCH.md](RESEARCH.md) for initial findings and decisions still to make, and
 [RESEARCH_PLAN.md](RESEARCH_PLAN.md) for the sequenced research work and exit criteria.
+Start with [the plain-language research summary](research/README.md) for current findings.
 
 ## First milestone
 
-Build the unmodified desktop app, then demonstrate a single conversation in which
-model A investigates a task and model B continues with the same instructions and
-tool evidence. Verify restart/resume before adding subagent orchestration.
+Build the unmodified desktop app, then demonstrate a dashboard with two agent panes
+using the same project context. Show a model handoff and a visible delegated child.
+Verify provider/auth routing and restart/resume. Investigate subscription-backed
+Claude Code/Codex integration as part of runtime selection, not after it.
 
 ## Setup status
 

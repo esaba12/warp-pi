@@ -1,7 +1,8 @@
 # Warp Pi research plan
 
-Status: planned. No experiments below have been completed unless their results are
-recorded separately. Initial source findings are in [RESEARCH.md](RESEARCH.md).
+Status: active. Source investigations and an environment audit are recorded under
+[`research/`](research/README.md). Runtime experiments remain pending unless a report
+explicitly records execution evidence. Initial findings are in [RESEARCH.md](RESEARCH.md).
 
 ## Objective
 
@@ -15,18 +16,20 @@ Confirmed product requirements:
 - Switch models/providers within a conversation.
 - Keep project instructions, relevant context, tools, and permissions consistent.
 - Support delegation to subagents with independently selected models/providers.
+- Make a native dashboard of addable agent/model panes a core product surface.
+- Research supported Claude Code/Codex subscription usage, not only API billing.
 
-Working assumptions to validate: macOS first, local sessions, API keys for the first
-prototype, and model switching at completed turn boundaries. These are proposed scope
-choices, not settled requirements. Local inference and subscription authentication
-need explicit feasibility findings before deciding their release priority.
+Working assumptions to validate: macOS first, local sessions, and model switching at
+completed turn boundaries. Subscription authentication is now a first-class research
+requirement (R15) and must inform runtime selection. Shared project context plus separate
+agent conversations is proposed; a single live transcript across all panes is not assumed.
 
 ## Research sequence and gates
 
 | Stage | Work | Exit condition |
 | --- | --- | --- |
-| A: Establish baseline | R01–R03 | We can build Warp and explain its agent execution path and service dependencies |
-| B: Compare runtime paths | R04–R08 | Both shortlisted paths have evidence for provider switching, tools, context, and persistence |
+| A: Establish baseline | R01–R03, early R11 | We can explain the dashboard journeys and execution path; build prerequisites are established |
+| B: Compare runtime paths | R04–R08, R15 | Shortlisted paths have evidence for auth/billing, provider switching, tools, context, and persistence |
 | C: Choose architecture | G1 | Runtime, tool owner, session owner, and model-switch semantics are recorded |
 | D: Design delegation and UX | R09–R11 | Parent/child contract, isolation, and native UI integration are specified |
 | E: Validate delivery | R12–R14 | Packaging, maintenance, acceptance evidence, and staged build backlog are ready |
@@ -35,6 +38,11 @@ Discovery for later stages can happen earlier, but do not implement around an
 unselected runtime. R12's license and packaging feasibility check happens before G1;
 its release details can wait until Stage E. A baseline build blocker does not prevent
 source analysis, but prevents claiming a native integration works.
+
+The first source pass found existing Warp Pi/ACP integration. Include reuse of that
+adapter in R04 before building a new bridge. Its unattended permission policy and local
+child-launch coverage are known investigation points. R11 dashboard work starts now;
+the dashboard is no longer deferred until after runtime selection.
 
 ## R01 — Product baseline and exact scope
 
@@ -207,8 +215,12 @@ model unavailable on resume. Record ambiguous execution outcomes instead of blin
 
 ## G1 — Runtime architecture decision
 
-Hard gates: native UI integration, two-provider continuity, one tool/permission owner,
-one authoritative session history, restart/resume, and feasible distribution.
+Hard gates: native UI integration, two-provider continuity, explicit tool/permission
+ownership per adapter under a consistent visible policy, one authoritative session history
+per agent, restart/resume, and feasible distribution. Subscription support may require
+multiple official runtimes. The workspace registry must not become a second conflicting
+copy of those runtimes' session histories. Verify adapter enforcement rather than assuming
+that a central dashboard setting controls every tool.
 
 Compare survivors on demonstrated functionality, upstream changes required, compatibility
 work, debugging complexity, latency, subprocess/resource cost, and maintenance burden.
@@ -342,6 +354,32 @@ Suggested milestones to refine:
 **Done when:** the next implementation task is concrete and every architecture-critical
 unknown is resolved, deliberately deferred, or attached to a bounded experiment.
 
+## R15 — Subscription-backed Claude Code and Codex usage
+
+**Questions**
+- What do current official providers allow for subscription-backed inference in a
+  third-party local app, versus running their unmodified official coding agents?
+- Can a user sign in through a supported flow without the fork extracting, proxying,
+  or repurposing another application's tokens?
+- Which models, tools, rate/concurrency limits, and billing indicators apply?
+- Can the dashboard use one runtime for both providers, or do subscription constraints
+  require separate agent integrations and an explicit context handoff?
+- Can user-selected subscription usage accidentally fall back to paid API billing?
+
+**Method:** consult current official authentication, app integration, SDK, and usage
+documentation; cite exact pages and dates. Inspect Warp's existing subscription and
+official-harness paths. Separate technical feasibility, documented support, and observed
+billing. Do not inspect user tokens or initiate login/paid tests as part of source research.
+
+**Experiments after choosing a supported route:** authenticate deliberately with the
+intended account; perform one bounded request; verify provider-side usage and displayed
+auth mode; test expiry, exhausted quota, child concurrency, and no API fallback.
+
+**Output:** `research/15-subscription-auth.md` with a support matrix, constraints, and
+recommended integration per provider. Record remaining account-specific checks explicitly.
+**Done when:** each subscription lane has a documented supported route and a live billing
+verification plan; claims of actual subscription billing require provider-side evidence.
+
 ## Evidence and decision recording
 
 Create result files as work happens; planned filenames above are not completed artifacts.
@@ -375,3 +413,4 @@ commits. Commit small fixtures and redacted evidence that another developer can 
 - [ ] R12: distribution and maintenance
 - [ ] R13: acceptance evidence and baseline measurements
 - [ ] R14: sequenced implementation backlog
+- [ ] R15: supported subscription authentication and usage verification

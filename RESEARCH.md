@@ -6,6 +6,11 @@ feasibility study or an approved implementation design.
 The detailed work plan is in [RESEARCH_PLAN.md](RESEARCH_PLAN.md). Its experiments
 are planned work, not evidence that the capabilities already function.
 
+**Update:** these were initial hypotheses. The first deeper source pass found existing
+Pi/ACP integration, and the user added a core multi-pane agent dashboard and subscription
+usage requirements. Read [research/README.md](research/README.md) for the current summary
+before using the initial shortlist below.
+
 ## Confirmed direction
 
 Use an actual Warp fork, preserve its terminal experience, and support interchangeable
