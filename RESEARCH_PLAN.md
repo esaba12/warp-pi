@@ -393,8 +393,8 @@ Do not depend exclusively on a chat-specific inline-rendering marker for any vis
 
 ## R17 — Later-stage messaging and phone agent
 
-Research text/phone access to existing workspace agents, with Photon as a provisional
-candidate. Cover supported channels, owner pairing, session routing, offline delivery,
+Research a textable workspace agent, with Photon as the user's experience reference
+rather than a selected infrastructure provider. Cover channels, owner pairing, session routing, offline delivery,
 duplicate events, remote approvals, voice interruption, and separate channel/model costs.
 
 See [`research/17-messaging-and-phone.md`](research/17-messaging-and-phone.md) for initial

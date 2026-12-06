@@ -1,7 +1,8 @@
 # R17 — Text and phone access to workspace agents
 
 Status: later-stage research track; initial vendor documentation reviewed, no integration
-implemented. Date: 2026-12-06. Photon identification is provisional pending user confirmation.
+implemented. Date: 2026-12-06. User clarification: Photon is a text agent. Treat that
+as an experience reference; the specific product/link and infrastructure are not confirmed.
 
 ## In plain language
 
@@ -10,11 +11,16 @@ Give the workspace an address you can text, and eventually a number you can call
 The request should reach the same agents and task history shown in Warp, rather than a
 separate chatbot that knows nothing about the project.
 
+The target is a textable agent like Photon: a conversational entry point that can report
+progress and coordinate workspace tasks. Choosing a messaging API is a separate technical
+decision. The vendor research below does not establish that photon.codes is the product
+the user meant or that its API should be selected.
+
 Place this after the native dashboard, persistent agent registry, and session recovery.
 Text first; voice later. The initial proposed audience is the workspace owner. Customer-facing
 bots and agents calling other people are separate scope decisions, not assumed requirements.
 
-## Initial candidates
+## Infrastructure candidates, separate from the experience reference
 
 | Candidate | Documented capability | What to verify later |
 | --- | --- | --- |
@@ -37,7 +43,7 @@ availability, delivery guarantee, or account eligibility has been established he
 
 ```text
 Your text or call
-    -> channel adapter (Photon or another provider)
+    -> channel adapter (provider to be selected)
     -> authenticated workspace inbox and durable queue
     -> existing agent registry / session
     -> existing runtime and tool permissions
@@ -55,8 +61,9 @@ conditions separately from the local-only auth conclusions in R15.
 
 ## Questions to resolve
 
-1. Does the user mean Photon at photon.codes? Is “phone” voice calls, mobile texting,
-   or both? Which channels should ship first?
+1. Which behaviors of the referenced Photon text agent should we emulate? Confirm the
+   specific product before researching its UX. Which text channels should ship first,
+   and is voice still desirable as a later extension?
 2. Dedicated agent number versus existing account/number; hosted versus local bridge;
    installation and ongoing cost for each option.
 3. Secure pairing of the workspace owner, sender identity changes, group-message behavior,

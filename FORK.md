@@ -17,8 +17,8 @@ visible as panes, with shared project context and independently selected models.
 - Research supported Claude Code and Codex subscription usage alongside API billing.
 - Make visual artifacts usable in agent panes and CLI sessions, with browser previews
   and text fallbacks when inline rendering is unavailable.
-- Later: text or call workspace agents through a messaging integration such as Photon,
-  reusing the same tasks, project context, and dashboard activity.
+- Later: a textable agent experience like Photon, reusing workspace tasks, project context,
+  and dashboard activity. Messaging infrastructure is undecided; voice is a later extension.
 
 The intended experience is one consistent agent workspace with interchangeable models.
 The initial preference was one runtime. Subscription support now requires evaluating
