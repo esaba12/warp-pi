@@ -34,9 +34,10 @@ execution engine. We should prove these boundaries before implementing the full 
    registry. Pass: parent/child identity, bounds, usage source and cancellation are correct.
 9. **Complete persistence and editing isolation.** Test partial runs and conflicting edits
    before enabling concurrent writing children. Pass: no unexamined duplicate side effects.
-10. **Later: text and phone access.** Follow R17 after the dashboard and recovery work.
-    Start with text status/task requests to existing agents; add voice after routing,
-    owner pairing, and offline queue behavior are proven. Provider choice remains open.
+10. **Later: a textable agent like Photon.** Follow R17 after the dashboard and recovery
+    work. Text it for status, task submission, and coordination of existing agents.
+    Provider choice remains open; Photon is the experience reference. Evaluate voice
+    calls separately as an optional later extension.
 
 Do not estimate a release date until the first three tasks resolve compatibility and build
 unknowns. Later implementation tasks should use narrow tests/checks from AGENTS.md. These

@@ -18,7 +18,7 @@ visible as panes, with shared project context and independently selected models.
 - Make visual artifacts usable in agent panes and CLI sessions, with browser previews
   and text fallbacks when inline rendering is unavailable.
 - Later: a textable agent experience like Photon, reusing workspace tasks, project context,
-  and dashboard activity. Messaging infrastructure is undecided; voice is a later extension.
+  and dashboard activity. Messaging infrastructure is undecided; voice is an optional later extension.
 
 The intended experience is one consistent agent workspace with interchangeable models.
 The initial preference was one runtime. Subscription support now requires evaluating
@@ -34,7 +34,7 @@ an explicit handoff, while model changes within one runtime may preserve its ses
 - `origin` points to the fork; `upstream` points to Warp.
 - Initial upstream revision: `46ce2b203bfefa4fb11b05abffcca2dc1d22f07f`.
 
-Upstream README, engineering instructions, and license files are retained. See
+Upstream README content, engineering instructions, and license files are retained. See
 [RESEARCH.md](RESEARCH.md) for initial findings and decisions still to make, and
 [RESEARCH_PLAN.md](RESEARCH_PLAN.md) for the sequenced research work and exit criteria.
 Start with [the plain-language research summary](research/README.md) for current findings.

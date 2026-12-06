@@ -51,6 +51,12 @@ bundling is a separate decision after the adapter experiments pass.
 
 ## Exit criteria still open
 
+The later [text-agent milestone](17-messaging-and-phone.md) adds a separate deployment
+decision: local inbox with offline queuing versus an always-on relay/worker. No provider
+is selected, and local subscription-integration findings do not automatically apply to
+hosted workers. Resolve that before deploying messaging; it is not a prerequisite for
+the first desktop build. Voice infrastructure is optional future scope.
+
 Build on a clean profile, identify every writable store, test runtime discovery and missing
 runtime recovery, establish signed distribution, inventory licenses/dependencies, and perform
 an upstream-update rehearsal. No package was built or released in this research pass.

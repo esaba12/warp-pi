@@ -1,4 +1,4 @@
-# R17 — Text and phone access to workspace agents
+# R17 — A textable workspace agent, inspired by Photon
 
 Status: later-stage research track; initial vendor documentation reviewed, no integration
 implemented. Date: 2026-12-06. User clarification: Photon is a text agent. Treat that
@@ -6,7 +6,7 @@ as an experience reference; the specific product/link and infrastructure are not
 
 ## In plain language
 
-Give the workspace an address you can text, and eventually a number you can call. Ask
+Give the workspace an address you can text. Ask
 “How is the review going?”, start a task, or stop an agent while away from the desktop.
 The request should reach the same agents and task history shown in Warp, rather than a
 separate chatbot that knows nothing about the project.
@@ -17,7 +17,8 @@ decision. The vendor research below does not establish that photon.codes is the 
 the user meant or that its API should be selected.
 
 Place this after the native dashboard, persistent agent registry, and session recovery.
-Text first; voice later. The initial proposed audience is the workspace owner. Customer-facing
+Text is the planned experience; voice calls are an optional later extension. The initial
+proposed audience is the workspace owner. Customer-facing
 bots and agents calling other people are separate scope decisions, not assumed requirements.
 
 ## Infrastructure candidates, separate from the experience reference
@@ -42,7 +43,7 @@ availability, delivery guarantee, or account eligibility has been established he
 ## Proposed architecture
 
 ```text
-Your text or call
+Your text (voice optional later)
     -> channel adapter (provider to be selected)
     -> authenticated workspace inbox and durable queue
     -> existing agent registry / session
@@ -88,7 +89,7 @@ conditions separately from the local-only auth conclusions in R15.
 1. Text status/completion updates for one explicitly paired owner and workspace.
 2. Text task submission and steering into existing sessions, with visible desktop history.
 3. Durable offline queue and explicit worker reachability; restart/retry verification.
-4. Voice status/task interface and interruption handling, then text recap.
+4. Optional, if selected later: voice status/task interface, interruption handling, and text recap.
 5. Broader channels or other recipients only after separately defining that product scope.
 
 Acceptance: a text selects an existing agent, appears in its desktop activity, executes

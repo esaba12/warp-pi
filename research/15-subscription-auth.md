@@ -124,6 +124,12 @@ information; if exact remaining allowance is unavailable, say unknown rather tha
 
 ## Next verification steps
 
+The later [textable agent feature](17-messaging-and-phone.md) should route to these same
+workspace sessions. If it introduces hosted workers or a relay, recheck each provider's
+integration conditions for that deployment. A text interface does not itself extend
+subscription rights, remove limits, or cover messaging/speech charges. Infrastructure
+is undecided and voice calls are optional.
+
 1. Compare Pi's pinned SIWC implementation with official registration, consent, model
    discovery, request restrictions, token refresh, and revocation documentation.
 2. Exercise Codex app-server and unmodified Claude Code adapters with isolated configuration

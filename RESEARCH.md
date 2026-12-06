@@ -1,22 +1,22 @@
-# Initial architecture research
+# Architecture research overview
 
-Research date: 2026-12-06. This is an initial source inspection, not a completed
+Updated: 2026-12-06. This summarizes source research, not a completed
 feasibility study or an approved implementation design.
 
 The detailed work plan is in [RESEARCH_PLAN.md](RESEARCH_PLAN.md). Its experiments
 are planned work, not evidence that the capabilities already function.
 
-**Update:** these were initial hypotheses. The first deeper source pass found existing
-Pi/ACP integration, and the user added a core multi-pane agent dashboard and subscription
-usage requirements. Read [research/README.md](research/README.md) for the current summary
-before using the initial shortlist below.
+The deeper source pass found existing Pi/ACP integration. The current product includes
+a core multi-pane agent dashboard, supported subscription usage, and terminal-compatible
+visual artifacts. A Photon-like textable agent comes later; infrastructure is undecided
+and voice is optional. [research/README.md](research/README.md) is the main reading guide.
 
 ## Confirmed direction
 
 Use an actual Warp fork, preserve its terminal experience, and support interchangeable
-models within one agent environment. Cross-provider subagents are part of the desired
-direction. The runtime choice, credential experience, and context representation
-remain open.
+models within one consistent workspace. Cross-provider subagents and visible agent panes
+are core requirements. Subscription support may require several official runtimes under
+that workspace. The exact runtime choices and context-sharing contract remain open.
 
 ## Findings
 
@@ -35,11 +35,10 @@ components. Its existing agent code deserves evaluation before replacing it.
 | `app/src/ai/blocklist/action_model/execute/start_agent.rs` | Child-agent launch integration to inspect next |
 | `app/src/ai/agent_conversations_model.rs` | Conversation model to inspect for session ownership |
 
-Existing BYOK code does not prove that inference runs directly against providers or
-works independently of Warp services. In particular, model selection references team
-entitlements and GraphQL types. Trace the request transport before making that claim.
-Custom endpoint tests include public-HTTPS validation, so local-model support must
-also be verified rather than inferred from custom endpoint support.
+The source trace confirmed that the native BYOK path sends requests through the configured
+Warp server. Its custom endpoint validation also rejects localhost/private endpoints.
+See [R03](research/03-warp-runtime.md) and [R05](research/05-providers.md); external-agent
+paths must be evaluated separately before claiming direct or local inference support.
 
 ### Pi has an interface suitable for a Rust host
 
@@ -61,20 +60,22 @@ still require a concrete spike. Pin a Pi version before implementing against its
 
 | Option | Potential benefit | Main question |
 | --- | --- | --- |
+| Reuse Warp's external-agent integrations | Existing Pi/ACP and official-agent adapters, native conversation rendering | Can local panes support attended approvals, shared context, subscription auth, and durable lifecycle? |
 | Extend Warp's existing runtime | Reuses native tools, UI, sessions, and orchestration | Can inference and model discovery operate independently of hosted services? |
 | Run Pi as an RPC subprocess | Reuses its provider switching and session behavior | Can we integrate native tools and permissions without maintaining two execution systems? |
 | TypeScript sidecar using Pi SDK | More control over tools and agent lifecycle | Does that extra control justify maintaining and distributing a custom service? |
 
-Provisional recommendation: compare the existing runtime with a small Pi RPC spike.
-Prefer the option that preserves Warp's UX with the smallest sustainable change.
-Do not replace Warp's agent layer solely because Pi was the original inspiration.
+Provisional recommendation: test the existing external-agent integrations first; compare
+direct Pi RPC/SDK only where concrete gaps justify them. Preserve one workspace experience
+without promising identical tools or transferable internal state across agent engines.
+See [R04](research/04-runtime-options.md) and [R15](research/15-subscription-auth.md).
 
 ## Decisions to make
 
-1. **Runtime and session ownership:** select one authoritative session store and one
-   tool execution/permission owner. Avoid competing Warp and Pi conversation histories.
-2. **Credentials:** API keys first is the simplest proposed scope; subscription login
-   support needs separate provider-specific verification.
+1. **Runtime and session ownership:** select an authoritative history per agent and
+   explicit tool/permission ownership per adapter. Avoid conflicting copies of sessions.
+2. **Credentials:** verify supported Claude Code/Codex subscription routes alongside API
+   access. Show the selected billing source; never silently fall back to API charges.
 3. **Switching semantics:** propose switching between completed turns. Preserve source
    history and explicitly summarize when a destination model has less context capacity.
 4. **Subagent context:** propose separate child sessions inheriting a snapshot of project
@@ -89,13 +90,11 @@ These are proposals, not user-approved decisions.
 ## Next research checkpoints
 
 1. Audit build prerequisites and retrieve LFS assets; establish an unmodified build.
-2. Trace a prompt from the native input through inference transport and back into tool
-   execution. Identify the smallest backend interface and hosted-service dependencies.
-3. Inspect conversation persistence, instruction discovery, and existing child-agent
-   configuration for reusable abstractions.
-4. Exercise Pi RPC model switching, streaming, cancellation, and restart/resume in a
-   small standalone spike before changing the desktop UI.
-5. Compare both paths with evidence and record the runtime decision.
+2. Validate the source findings with no-inference adapter startup and capability checks.
+3. Test interactive approvals, shared context, persistence, and two independent panes.
+4. Verify supported subscription billing and model changes/handoffs with bounded live tasks.
+5. Record the runtime decision; use [R14](research/14-build-plan.md) for implementation order.
+6. Later, investigate a textable workspace agent as described in [R17](research/17-messaging-and-phone.md).
 
 Acceptance scenario: provider A reads a file and explains a bug; provider B continues
 with the existing instructions and tool evidence; the app restarts and resumes that
@@ -104,7 +103,8 @@ and returns its findings without conflicting file writes.
 
 ## Verification so far
 
-GitHub fork creation, local source checkout, remotes, and source inspection only.
+GitHub fork creation, local source checkout, remotes, source/documentation review, and a
+read-only build-environment audit are complete for this pass.
 No application build, live inference call, or cross-provider handoff has been tested.
 The upstream README identifies the UI crates as MIT and the remaining repository as
 AGPL v3; the original license files are preserved in the fork.

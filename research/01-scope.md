@@ -26,6 +26,9 @@ conversations separately inspectable. This interpretation needs user validation.
 - Subscription-backed Claude Code and Codex access is an active research requirement.
   This adds harness-to-harness handoff to the investigation; exact transcript reuse
   cannot be assumed when changing between independently managed agent sessions.
+- Visual artifacts must remain usable from the CLI through previews and text fallbacks.
+- Later-stage direction: a textable agent like Photon that coordinates the same workspace.
+  The messaging provider is undecided; voice calls are optional future scope.
 
 ## Proposed first product slice
 
@@ -40,6 +43,7 @@ conversations separately inspectable. This interpretation needs user validation.
 | Visible context version and newer-context notice | Automatic relevance-based knowledge merging |
 | Durable sessions and parent/child links | Cross-device session synchronization |
 | Cross-provider read-only delegation | Concurrent editing children and conflict integration |
+| Terminal-readable summaries and openable artifact previews | Photon-like text agent after dashboard/recovery; optional voice later |
 | Run cancellation and bounded concurrency | Unbounded recursive agent spawning |
 
 This table is a recommendation, not a record of approved exclusions. API-key-only is

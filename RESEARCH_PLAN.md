@@ -18,6 +18,9 @@ Confirmed product requirements:
 - Support delegation to subagents with independently selected models/providers.
 - Make a native dashboard of addable agent/model panes a core product surface.
 - Research supported Claude Code/Codex subscription usage, not only API billing.
+- Provide native/browser visual previews with terminal-readable fallbacks.
+- Later, add a Photon-like textable workspace agent. Infrastructure remains undecided;
+  voice calls are an optional extension rather than a committed delivery requirement.
 
 Working assumptions to validate: macOS first, local sessions, and model switching at
 completed turn boundaries. Subscription authentication is now a first-class research
@@ -32,7 +35,8 @@ agent conversations is proposed; a single live transcript across all panes is no
 | B: Compare runtime paths | R04–R08, R15 | Shortlisted paths have evidence for auth/billing, provider switching, tools, context, and persistence |
 | C: Choose architecture | G1 | Runtime, tool owner, session owner, and model-switch semantics are recorded |
 | D: Design delegation and UX | R09–R11 | Parent/child contract, isolation, and native UI integration are specified |
-| E: Validate delivery | R12–R14 | Packaging, maintenance, acceptance evidence, and staged build backlog are ready |
+| E: Validate delivery | R12–R14, R16 | Packaging, artifact fallbacks, maintenance, acceptance evidence, and staged build backlog are ready |
+| F: Later text-agent access | R17 | Text requests reach existing agents with correct routing, recovery, and permissions; voice evaluated separately |
 
 Discovery for later stages can happen earlier, but do not implement around an
 unselected runtime. R12's license and packaging feasibility check happens before G1;
@@ -51,7 +55,7 @@ the dashboard is no longer deferred until after runtime selection.
   editor/diffs, agent pane, command approvals, session search, keyboard navigation?
 - Is the initial product for personal daily use or external distribution?
 - Which two providers should prove switching? Are custom endpoints/local models a
-  first-release requirement? Are API keys sufficient initially?
+  first-release requirement? Which supported subscription routes should the first slice prove?
 - What should users see when switching, and what does “same context” promise?
 
 **Method:** inventory the current product surfaces and write three concrete journeys:
@@ -391,15 +395,16 @@ The detailed problem, proposed delivery contract, and eight acceptance experimen
 of R11 dashboard design and R12 packaging, with execution evidence recorded in R13.
 Do not depend exclusively on a chat-specific inline-rendering marker for any visual output.
 
-## R17 — Later-stage messaging and phone agent
+## R17 — Later-stage textable workspace agent
 
 Research a textable workspace agent, with Photon as the user's experience reference
-rather than a selected infrastructure provider. Cover channels, owner pairing, session routing, offline delivery,
-duplicate events, remote approvals, voice interruption, and separate channel/model costs.
+rather than a selected infrastructure provider. Cover channels, owner pairing, session
+routing, offline delivery, duplicate events, remote approvals, and channel/model costs.
+Evaluate voice interruption and calling separately if that optional extension is pursued.
 
 See [`research/17-messaging-and-phone.md`](research/17-messaging-and-phone.md) for initial
 sources and experiments. Schedule implementation after dashboard/session recovery:
-text status first, task submission next, voice afterward. This does not block the build.
+text status first, task submission next, and voice only if selected later. This does not block the build.
 
 ## Evidence and decision recording
 
@@ -419,7 +424,7 @@ commits. Commit small fixtures and redacted evidence that another developer can 
 
 ## Completion checklist
 
-- [ ] R01: scope and three user journeys
+- [ ] R01: scope and four dashboard user journeys
 - [ ] R02: build baseline
 - [ ] R03: execution/service dependency map
 - [ ] R04: runtime comparison spikes
@@ -436,4 +441,4 @@ commits. Commit small fixtures and redacted evidence that another developer can 
 - [ ] R14: sequenced implementation backlog
 - [ ] R15: supported subscription authentication and usage verification
 - [ ] R16: artifact previews and terminal/browser fallbacks
-- [ ] R17: later-stage text and phone integration
+- [ ] R17: later-stage textable agent; optional voice feasibility

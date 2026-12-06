@@ -1,3 +1,16 @@
+# Warp Pi — Warp for agents
+
+This fork is researching a native agent dashboard with shared project context,
+cross-provider subagents, supported Claude Code/Codex subscription access, and portable
+visual artifacts. A Photon-like textable agent is a later milestone; messaging infrastructure
+is undecided and voice calls are an optional extension.
+
+Start with the [project direction](FORK.md), [research briefing](research/README.md),
+[research plan](RESEARCH_PLAN.md), and [next build steps](research/14-build-plan.md).
+Research and planning are in progress; the fork's agent features are not implemented yet.
+
+The upstream Warp documentation follows.
+
 <a href="https://www.warp.dev">
     <img width="1024" alt="Warp Agentic Development Environment product preview" src="https://github.com/user-attachments/assets/9976b2da-2edd-4604-a36c-8fd53719c6d4" />
 </a>
@@ -38,7 +51,7 @@ You can [download Warp](https://www.warp.dev/download) and [read our docs](https
 ## Warp Contributions Overview Dashboard
 
 Explore [build.warp.dev](https://build.warp.dev) to:
-- Watch thousands of [Warp Factory](warp.dev/factories) agents triage issues, write specs, implement changes, and review PRs
+- Watch thousands of [Warp Factory](https://warp.dev/factories) agents triage issues, write specs, implement changes, and review PRs
 - View top contributors and in-flight features
 - Track your own issues with GitHub sign-in
 - Click into active agent sessions in a web-compiled Warp terminal

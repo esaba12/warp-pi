@@ -59,6 +59,13 @@ diagram. If a local server is required, research loopback binding, lifecycle, an
 before implementing it. The same artifact should remain discoverable from its producing
 agent and the workspace's artifact list.
 
+## Later text-agent delivery
+
+For the later [textable agent](17-messaging-and-phone.md), provide a short text summary
+and an explicitly reachable preview link when appropriate. A local filesystem path or
+loopback-only URL cannot be treated as accessible from the user's phone. This extends
+the same artifact contract; it does not select Photon or any messaging infrastructure.
+
 ## Acceptance experiments
 
 1. Produce the same dashboard concept in native GUI and plain CLI; both offer a usable

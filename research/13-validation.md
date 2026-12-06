@@ -35,6 +35,13 @@ credentials, and distinguish passing protocol tests from passing live provider c
 Account-specific checks require real usage evidence; an authenticated status alone does
 not prove which allowance was charged.
 
+## Later text-agent validation
+
+Later R17 validation is separate from the native build gate: a text request must map to
+the existing workspace/session, appear in desktop activity, survive offline queuing, and
+not start duplicate work on webhook retry. Test signed fixtures before live messaging.
+Voice-call experiments are conditional on choosing that optional extension.
+
 ## Measurements not yet available
 
 Build duration/storage, runtime memory per agent, first-event latency, switch/handoff

@@ -11,6 +11,11 @@ All share project instructions and selected knowledge. Every agent remains inspe
 
 The dashboard is a core feature, not an administration page added later.
 
+Later, add a textable agent like Photon to coordinate this same workspace from messages.
+Photon is an experience reference, not a selected API vendor. Messaging infrastructure
+is undecided; voice calls are an optional extension after text access. Visual outputs
+must also have terminal-compatible previews and text fallbacks.
+
 ## Five findings that matter
 
 1. **Warp already supplies much of the interface foundation.** Pane layouts, agent cards,
@@ -91,7 +96,7 @@ injection, and session restoration experiments. G1 is still open.
 | R14 Build sequence | Provisional next work | [What happens after this research](14-build-plan.md) |
 | R15 Subscriptions | Current official routes researched | [How to use Claude/ChatGPT plan allowances](15-subscription-auth.md) |
 | R16 Artifact previews | CLI visualization failure recorded; delivery contract proposed | [How visuals work outside inline chat renderers](16-artifact-previews.md) |
-| R17 Text/phone agents | Photon-like text agent experience; infrastructure undecided | [How to reach workspace agents from your phone](17-messaging-and-phone.md) |
+| R17 Textable agent | Photon-like experience; infrastructure undecided, voice optional | [How to text your workspace agent](17-messaging-and-phone.md) |
 
 “Source reviewed” is not “feature works.” The original research completion checklist stays
 open until the relevant experiments and decisions satisfy its exit criteria.
