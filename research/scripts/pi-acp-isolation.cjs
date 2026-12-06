@@ -37,7 +37,7 @@ async function openAgent(root, label, port, children) {
     cwd: home,
     env: {
       PATH: path.dirname(process.execPath) + path.delimiter + process.env.PATH,
-      HOME: home, TMPDIR: root, LANG: "C.UTF-8", PI_OFFLINE: "1",
+      HOME: home, TMPDIR: root, LANG: "C.UTF-8", PI_OFFLINE: "1", NODE_DISABLE_COMPILE_CACHE: "1",
       PI_CODING_AGENT_DIR: config,
       PI_CODING_AGENT_SESSION_DIR: path.join(home, "sessions"),
       PI_ACP_PI_COMMAND: pi,
@@ -133,7 +133,6 @@ async function main() {
     await Promise.race([exercise(), new Promise((_, reject) => {
       timer = setTimeout(() => reject(new Error("two-agent fixture timed out")), 30000);
     })]);
-    console.log("PASS: both agents streamed, alpha cancelled, beta finished, both adapters exited cleanly.");
   } finally {
     clearTimeout(timer);
     for (const child of children) {
@@ -141,7 +140,8 @@ async function main() {
     }
     server.closeAllConnections();
     server.close();
-    await fs.rm(root, { recursive: true, force: true });
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5 });
   }
+  console.log("PASS: both agents streamed, alpha cancelled, beta finished, both adapters exited cleanly.");
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });
