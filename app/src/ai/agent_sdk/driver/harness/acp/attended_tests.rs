@@ -1,4 +1,9 @@
+use instant::Instant;
+use warpui::{App, ViewHandle};
+
 use super::*;
+use crate::ai::blocklist::BlocklistAIHistoryModel;
+use crate::test_util::{add_window_with_terminal, terminal::initialize_app_for_terminal_view};
 
 fn request(
     pane: &mut Pane,
@@ -60,12 +65,8 @@ fn configured_context_must_be_readable_before_a_turn_can_start() {
 #[test]
 #[ignore = "run via research/scripts/pi-acp-context.cjs with the pinned local Pi packages"]
 fn shared_context_reaches_independent_pi_conversations() {
-    use crate::ai::blocklist::BlocklistAIHistoryModel;
-    use crate::test_util::{add_window_with_terminal, terminal::initialize_app_for_terminal_view};
-    use warpui::{App, ViewHandle};
-
     async fn finish(app: &mut App, terminal: &ViewHandle<TerminalView>) {
-        let timeout = std::time::Instant::now() + Duration::from_secs(30);
+        let timeout = Instant::now() + Duration::from_secs(30);
         loop {
             let (running, status) = terminal.read(app, |view, _| {
                 let pane = view.attended_pi.as_ref().unwrap();
@@ -75,7 +76,7 @@ fn shared_context_reaches_independent_pi_conversations() {
                 assert_eq!(status, "Pi · EndTurn");
                 return;
             }
-            assert!(std::time::Instant::now() < timeout, "Pi timed out: {status}");
+            assert!(Instant::now() < timeout, "Pi timed out: {status}");
             async_io::Timer::after(Duration::from_millis(20)).await;
         }
     }
