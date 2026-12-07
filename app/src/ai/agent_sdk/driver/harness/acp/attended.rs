@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 use warp_core::ui::appearance::Appearance;
+use warp_multi_agent_api::response_event::{StreamFinished, stream_finished};
 use warp_multi_agent_api::{ResponseEvent, response_event};
 use warp_util::path::{EscapeChar, ShellFamily};
 use warpui::r#async::executor::{Background, BackgroundTask};
@@ -426,21 +427,18 @@ fn start_turn(
                                 ctx,
                             );
                         } else {
+                            let finished = match result {
+                                Ok(reason) => stream_finished_for(reason),
+                                Err(error) => StreamFinished {
+                                    reason: Some(stream_finished::Reason::InternalError(
+                                        stream_finished::InternalError { message: error.to_string() },
+                                    )),
+                                    ..Default::default()
+                                },
+                            };
                             controller.apply_external_harness_event(
                                 &turn.stream_id,
-                                ResponseEvent {
-                                    r#type: Some(response_event::Type::Finished(
-                                        match result {
-                                            Ok(reason) => stream_finished_for(reason),
-                                            Err(error) => response_event::StreamFinished {
-                                                reason: Some(response_event::stream_finished::Reason::InternalError(
-                                                    response_event::stream_finished::InternalError { message: error.to_string() },
-                                                )),
-                                                ..Default::default()
-                                            }
-                                        },
-                                    )),
-                                },
+                                ResponseEvent { r#type: Some(response_event::Type::Finished(finished)) },
                                 ctx,
                             );
                         }
@@ -627,14 +625,11 @@ async fn run_turn(
         let params: SessionUpdateParams = serde_json::from_value(note.params)?;
         Ok(mapper.map_update(params.update))
     };
-    let result = loop {
+    let result = async { loop {
         tokio::select! {
             answer = &mut response => break answer,
             note = notifications.recv() => {
-                let Ok(note) = note else {
-                    break Err(anyhow!("Pi connection closed"));
-                };
-                let events = update(note, &mut mapper)?;
+                let events = update(note?, &mut mapper)?;
                 apply(foreground, conversation, &mut mapper, events).await?;
             }
             Ok(ExternalHarnessCancel) = cancels.recv() => {
@@ -650,13 +645,13 @@ async fn run_turn(
                 break tokio::time::timeout(Duration::from_secs(15), &mut response).await?;
             }
         }
-    };
+    }}.await;
     while let Ok(note) = notifications.try_recv() {
         let events = update(note, &mut mapper)?;
         apply(foreground, conversation, &mut mapper, events).await?;
     }
     let result = result.with_context(|| {
-        if mapper.has_unfinished_tool_calls() {
+        if mapper.unfinished_tool_call_ids().next().is_some() {
             "Pi turn interrupted before a tool result arrived. The tool outcome is unknown. Check the workspace before retrying."
         } else {
             "Pi turn interrupted before completion."

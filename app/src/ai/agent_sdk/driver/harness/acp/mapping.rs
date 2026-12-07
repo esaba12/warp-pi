@@ -440,20 +440,15 @@ impl AcpTurnMapper {
         }
     }
 
-    pub(super) fn has_unfinished_tool_calls(&self) -> bool {
-        self.tool_calls.values().any(|call| !call.has_result)
+    pub(super) fn unfinished_tool_call_ids(&self) -> impl Iterator<Item = &String> {
+        self.tool_calls.iter().filter(|(_, call)| !call.has_result).map(|(id, _)| id)
     }
 
     /// Events that close the turn: a cancelled result for every tool call the agent never
     /// finished, so nothing is left pending in the conversation.
     pub(super) fn finish_events(&mut self) -> Vec<TurnEvent> {
         self.open_message = None;
-        let mut unfinished: Vec<String> = self
-            .tool_calls
-            .iter()
-            .filter(|(_, state)| !state.has_result)
-            .map(|(id, _)| id.clone())
-            .collect();
+        let mut unfinished: Vec<_> = self.unfinished_tool_call_ids().cloned().collect();
         unfinished.sort();
         if unfinished.is_empty() {
             return Vec::new();
