@@ -1,0 +1,78 @@
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+use ai_types::AIConversationId;
+use anyhow::{Context as _, Result, ensure};
+use serde::{Deserialize, Serialize};
+use tempfile::NamedTempFile;
+
+use super::Source;
+
+#[derive(Clone, Deserialize, Serialize)]
+pub(super) struct Session {
+    pub(super) id: String,
+    pub(super) task_id: String,
+    pub(super) user_history: Vec<[u8; 32]>,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+pub(super) enum TurnState {
+    Interrupted,
+    Completed,
+}
+
+#[derive(Deserialize, Serialize)]
+pub(super) struct Conversation {
+    pub(super) source: Source,
+    pub(super) previous: Option<AIConversationId>,
+    pub(super) session: Session,
+    pub(super) turn_state: TurnState,
+}
+
+impl Conversation {
+    pub(super) fn load(root: &Path, id: AIConversationId) -> Result<Option<Self>> {
+        let bytes = match fs::read(path(root, id)) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error).context("read Pi recovery state"),
+        };
+        let saved: Self = serde_json::from_slice(&bytes).context("decode Pi recovery state")?;
+        ensure!(saved.source.id == id, "Pi recovery conversation ID mismatch");
+        ensure!(
+            saved.source.cwd.is_absolute() && !saved.session.user_history.is_empty(),
+            "invalid Pi recovery state"
+        );
+        Ok(Some(saved))
+    }
+
+    pub(super) fn save(&self, root: &Path) -> Result<()> {
+        fs::create_dir_all(root).context("create Pi recovery directory")?;
+        let mut temporary = NamedTempFile::new_in(root).context("create Pi recovery file")?;
+        serde_json::to_writer(temporary.as_file_mut(), self).context("write Pi recovery state")?;
+        temporary.as_file().sync_all().context("sync Pi recovery state")?;
+        temporary
+            .persist(path(root, self.source.id))
+            .context("replace Pi recovery state")?;
+        Ok(())
+    }
+
+    pub(super) fn remove(root: &Path, id: AIConversationId) -> Result<()> {
+        match fs::remove_file(path(root, id)) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error).context("remove rejected Pi recovery state"),
+        }
+    }
+}
+
+fn path(root: &Path, id: AIConversationId) -> PathBuf {
+    root.join(format!("{id}.json"))
+}
+
+pub(super) fn state_dir() -> PathBuf {
+    std::env::var_os("WARP_PI_STATE_DIR")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .unwrap_or_else(|| warp_core::paths::state_dir().join("attended-pi-v1"))
+}
