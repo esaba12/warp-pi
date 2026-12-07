@@ -35,7 +35,10 @@ pub(super) fn snapshot(source: &Source, history: &AIConversation, pane: &Pane) -
         source.id, cutoff, excerpt(&source.goal, 600)
     );
     let mut brief = source.brief.clone();
-    for message in messages {
+    let recent = messages.into_iter().rev().filter(|m| matches!(
+        m.message.as_ref(), Some(Message::AgentOutput(_) | Message::ToolCall(_) | Message::ToolCallResult(_))
+    )).take(6).collect::<Vec<_>>();
+    for message in recent.into_iter().rev() {
         let line = match message.message.as_ref() {
             Some(Message::AgentOutput(output)) => format!("Progress: {}", excerpt(&output.text, 320)),
             Some(Message::ToolCall(call)) => {
@@ -72,8 +75,11 @@ pub(super) fn snapshot(source: &Source, history: &AIConversation, pane: &Pane) -
     if let Some(error) = history.status_error_message() {
         brief.unresolved = Some(excerpt(&error, 360));
     }
+    if let Some(pending) = pane.pending.front() {
+        brief.unresolved = Some(format!("Approval was pending at cutoff: {}. Verify the tool outcome.", excerpt(&pending.description, 240)));
+    }
     if let Some(error) = &brief.unresolved {
-        write!(text, "\nPrior error: {error}").unwrap();
+        write!(text, "\nUnresolved: {error}").unwrap();
     }
     if pane.conversation.is_some() || brief.unresolved.is_some() {
         text.push_str("\nInspect the workspace for any unconfirmed tool effects before continuing.");

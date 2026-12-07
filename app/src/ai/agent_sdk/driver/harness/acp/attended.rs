@@ -412,7 +412,7 @@ fn start_pinned_turn(view: &mut TerminalView, launch: Launch, mut prompt: TurnPr
     let is_handoff = matches!(launch, Launch::Handoff(_));
     pane.opening_brief = prompt.brief.take();
     if let Launch::New(cwd) = &launch {
-        pane.source = Some(Source { brief: Default::default(), id: conversation, cwd: cwd.clone(), goal: prompt.display.split("\n\nProject context ").next().unwrap_or(&prompt.display).to_owned(), model: None });
+        pane.source = Some(Source { brief: Default::default(), id: conversation, cwd: cwd.clone(), goal: if pane.instructions_path.is_some() { prompt.display.rsplit_once("\n\nProject context ").map_or(&*prompt.display, |(task, _)| task) } else { &prompt.display }.to_owned(), model: None });
     }
     if !is_handoff {
     view.enter_agent_view_for_conversation(
@@ -489,6 +489,7 @@ fn start_pinned_turn(view: &mut TerminalView, launch: Launch, mut prompt: TurnPr
             .spawn(move |view, ctx| {
                 let pane = view.attended_pi.as_mut().unwrap();
                 let turn = pane.turn.take();
+                let failed_setup = is_handoff && turn.is_none() && result.is_err();
                 pane.cancel = None;
                 pane.opening_brief = None;
                 pane.idle_session = idle.filter(|session| pane.source.as_ref().is_some_and(|s| s.id == session.conversation));
@@ -535,6 +536,12 @@ fn start_pinned_turn(view: &mut TerminalView, launch: Launch, mut prompt: TurnPr
                     }
                     controller.unbind_native_prompt_conversation(ctx);
                 });
+                if failed_setup {
+                    let terminal_id = view.id();
+                    BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
+                        history.remove_conversation(conversation, terminal_id, ctx);
+                    });
+                }
                 let active = view.active_conversation_id(ctx);
                 let pane = view.attended_pi.as_mut().unwrap();
                 if let Some(prompt) = pane.queued_handoff.take()

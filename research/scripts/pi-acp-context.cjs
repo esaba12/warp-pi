@@ -78,7 +78,7 @@ async function main() {
           "estimated tokens (4 bytes/token):", Math.ceil(longRequestBytes / 4), Math.ceil(bytes / 4));
       }
       if (call === 7) assert.ok(user.includes("streaming-checkpoint"));
-      if (call === 8) assert.ok(user.includes("Inspect the workspace"));
+      if (call === 8) assert.ok(user.includes("Inspect the workspace") && user.includes("Handoff fixture"));
     } else if (label === "beta" && call === 9) {
       betaUpdated.resolve();
       for (const stale of ["beta-private-first", "beta-private-ORCHID-73", "beta-private-follow-up", "beta-private-recovered", "beta-private-interrupted", first.trim()]) {
@@ -135,7 +135,7 @@ async function main() {
     assert.equal(exitCode, 0, "Warp conversation test failed");
     assert.deepEqual(counts, { alpha: 2, beta: 9 });
     assert.equal(await fs.readFile(path.join(root, "beta", "write-count.txt"), "utf8"), "write\n");
-    console.log("PASS: interrupted write recorded once, idle adapter recovery, same-session history and revision labels, sibling isolation, and fresh-launch isolation");
+    console.log("PASS: compact handoffs from four states, interrupted write recorded once, idle adapter recovery, same-session history and revision labels, sibling isolation, and fresh-launch isolation");
   } finally {
     server.closeAllConnections();
     server.close();
