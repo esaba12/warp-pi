@@ -22,19 +22,20 @@ async function main() {
   const betaUpdated = Promise.withResolvers();
   const counts = { alpha: 0, beta: 0 };
   const errors = [];
+  let longRequestBytes;
   async function respond(req, res) {
     const match = /^\/(alpha|beta)\/v1\/chat\/completions$/.exec(req.url);
     assert.ok(match && req.method === "POST", "unexpected model route");
     const label = match[1];
     const call = ++counts[label];
-    assert.ok(call <= (label === "beta" ? 5 : 2), "unexpected extra model request");
+    assert.ok(call <= (label === "beta" ? 9 : 2), "unexpected extra model request");
     const parts = [];
     for await (const part of req) parts.push(part);
     const { messages } = JSON.parse(Buffer.concat(parts).toString());
     const body = JSON.stringify(messages);
     const expected = label === "beta" && call >= 2 ? second : first;
     const task = label === "alpha" ? "alpha-private-task"
-      : ["beta-private-first-task", "beta-private-follow-up", "beta-private-recovered", "beta-private-interrupted", "beta-private-second-task"][call - 1];
+      : ["beta-private-first-task", "beta-private-follow-up", "beta-private-recovered", "beta-private-interrupted", ...Array(4).fill("Continue the task from Warp conversation"), "beta-private-second-task"][call - 1];
     const user = messages.filter(message => message.role === "user")
       .map(message => JSON.stringify(message.content)).at(-1);
     assert.ok(user.includes(task) && user.includes(expected.trim()) && user.includes(revision(expected)),
@@ -59,7 +60,24 @@ async function main() {
         assert.ok(body.includes(previous), "restored session missing " + previous);
       }
       assert.ok(!body.includes("beta-private-missing-transcript"), "failed recovery submitted a prompt");
-    } else if (label === "beta" && call === 5) {
+    } else if (label === "beta" && call === 4) {
+      longRequestBytes = Buffer.byteLength(body);
+      assert.ok(body.includes("bulk-log-tail"), "missing long comparison transcript");
+    } else if (label === "beta" && call >= 5 && call <= 8) {
+      assert.equal(messages.filter(message => message.role === "user").length, 1);
+      assert.ok(!messages.some(message => message.role === "assistant" || message.role === "tool"));
+      assert.ok(user.includes("beta-private-first-task") && !body.includes("bulk-log-tail"));
+      if (call === 5) {
+        for (const fact of ["beta-private-ORCHID-73", "beta-private-marker.txt", "outcome is unknown"]) {
+          assert.ok(user.includes(fact), "handoff omitted " + fact);
+        }
+        const bytes = Buffer.byteLength(body);
+        assert.ok(bytes < longRequestBytes / 2, "handoff did not reduce model input");
+        console.log("Full message bytes, same-session vs handoff:", longRequestBytes, bytes);
+      }
+      if (call === 7) assert.ok(user.includes("streaming-checkpoint"));
+      if (call === 8) assert.ok(user.includes("Inspect the workspace"));
+    } else if (label === "beta" && call === 9) {
       betaUpdated.resolve();
       for (const stale of ["beta-private-first", "beta-private-ORCHID-73", "beta-private-follow-up", "beta-private-recovered", "beta-private-interrupted", first.trim()]) {
         assert.ok(!body.includes(stale), "new Beta conversation inherited " + stale);
@@ -68,10 +86,14 @@ async function main() {
       assert.ok(body.includes("alpha-private-readback"), "missing Alpha's own tool result");
     }
     res.writeHead(200, { "Content-Type": "text/event-stream" });
-    if ((label === "alpha" && call === 1) || (label === "beta" && call === 4)) {
-      const tool = label === "alpha"
-        ? { index: 0, id: "alpha-private-read", type: "function",
-            function: { name: "read", arguments: JSON.stringify({path: "evidence.txt"}) } }
+    if (label === "beta" && call === 6) {
+      chunk(res, "streaming-checkpoint");
+      return;
+    }
+    if ((label === "alpha" && call === 1) || (label === "beta" && [4, 7].includes(call))) {
+      const tool = label === "alpha" || call === 7
+        ? { index: 0, id: label + "-private-read", type: "function",
+            function: { name: "read", arguments: JSON.stringify({path: label === "alpha" ? "evidence.txt" : "handoff-read.txt"}) } }
         : { index: 0, id: "beta-private-write", type: "function",
             function: { name: "write", arguments: JSON.stringify({path: "beta-private-marker.txt", content: "beta-private-effect"}) } };
       res.write("data: " + JSON.stringify({ id: "chatcmpl-context", object: "chat.completion.chunk",
@@ -79,7 +101,7 @@ async function main() {
           finish_reason: null }] }) + "\n\n");
       chunk(res, "", "tool_calls");
     } else {
-      chunk(res, label === "beta" && call === 1 ? "beta-private-ORCHID-73" : task + "-reply");
+      chunk(res, label === "beta" && call === 1 ? "beta-private-ORCHID-73 " + "long log entry ".repeat(4000) + "bulk-log-tail" : task + "-reply");
       chunk(res, "", "stop");
     }
     res.end("data: [DONE]\n\n");
@@ -109,7 +131,7 @@ async function main() {
     const [exitCode] = await once(child, "close");
     assert.deepEqual(errors, []);
     assert.equal(exitCode, 0, "Warp conversation test failed");
-    assert.deepEqual(counts, { alpha: 2, beta: 5 });
+    assert.deepEqual(counts, { alpha: 2, beta: 9 });
     assert.equal(await fs.readFile(path.join(root, "beta", "write-count.txt"), "utf8"), "write\n");
     console.log("PASS: interrupted write recorded once, idle adapter recovery, same-session history and revision labels, sibling isolation, and fresh-launch isolation");
   } finally {

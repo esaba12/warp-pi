@@ -522,10 +522,11 @@ fn start_pinned_turn(view: &mut TerminalView, launch: Launch, prompt: TurnPrompt
                     }
                     controller.unbind_native_prompt_conversation(ctx);
                 });
+                let active = view.active_conversation_id(ctx);
                 let pane = view.attended_pi.as_mut().unwrap();
                 if let Some(prompt) = pane.queued_handoff.take()
                     && let Some(source) = &pane.source
-                    && view.active_conversation_id(ctx) == Some(conversation)
+                    && active == Some(conversation)
                 {
                     let cwd = source.cwd.clone();
                     start_pinned_turn(view, Launch::Handoff(cwd), prompt, ctx);

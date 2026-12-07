@@ -278,6 +278,57 @@ fn shared_context_reaches_independent_pi_conversations() {
         ));
         assert_eq!(queries(&app, b), expected);
 
+        let handoff = |app: &mut App, id| {
+            beta.update(app, |view, ctx| {
+                handle_action(view, &Action::Handoff(id), ctx);
+                handle_action(view, &Action::Handoff(id), ctx);
+            });
+        };
+        let adapter = beta.update(&mut app, |view, _| {
+            std::mem::replace(&mut view.attended_pi.as_mut().unwrap().adapter, root.join("missing-adapter"))
+        });
+        handoff(&mut app, b);
+        assert_eq!(beta.read(&app, |view, ctx| view.active_conversation_id(ctx)), Some(b));
+        assert_ne!(wait_for_turn(&mut app, &beta).await, "Pi · EndTurn");
+        assert_eq!(beta.read(&app, |view, ctx| view.active_conversation_id(ctx)), Some(b));
+        beta.update(&mut app, |view, _| view.attended_pi.as_mut().unwrap().adapter = adapter);
+        handoff(&mut app, b);
+        finish(&mut app, &beta).await;
+        let idle = beta_session(&app);
+        assert_ne!(idle.0, b);
+        assert_ne!(idle.1, recovered.1);
+        assert_eq!(queries(&app, b), expected);
+        let opening = queries(&app, idle.0);
+        assert_eq!(opening.len(), 1);
+        assert!(opening[0].contains(&b.to_string()));
+        assert!(opening[0].contains("COBALT-82"));
+
+        handoff(&mut app, idle.0);
+        let timeout = Instant::now() + Duration::from_secs(30);
+        let streaming = loop {
+            let active = beta.read(&app, |view, ctx| view.active_conversation_id(ctx)).unwrap();
+            if active != idle.0 && app.read(|ctx| {
+                BlocklistAIHistoryModel::as_ref(ctx).conversation(&active).unwrap().all_linearized_messages().iter().any(|m|
+                    matches!(&m.message, Some(warp_multi_agent_api::message::Message::AgentOutput(o)) if o.text.contains("streaming-checkpoint")))
+            }) { break active; }
+            assert!(Instant::now() < timeout, "timed out waiting for streaming handoff output");
+            async_io::Timer::after(Duration::from_millis(20)).await;
+        };
+        handoff(&mut app, streaming);
+        let timeout = Instant::now() + Duration::from_secs(30);
+        let key = loop {
+            if let Some(key) = beta.read(&app, |view, _| view.attended_pi.as_ref()?.pending.front().map(|p| p.key.clone())) { break key; }
+            assert!(Instant::now() < timeout, "timed out waiting for handoff permission");
+            async_io::Timer::after(Duration::from_millis(20)).await;
+        };
+        assert_ne!(key.conversation, streaming);
+        handoff(&mut app, key.conversation);
+        beta.update(&mut app, |view, _| assert!(!view.attended_pi.as_mut().unwrap().answer(&key, Decision::Allow)));
+        finish(&mut app, &beta).await;
+        let after_permission = beta_session(&app);
+        assert_ne!(after_permission.0, key.conversation);
+        assert_ne!(after_permission.1, key.session);
+        assert_eq!(queries(&app, after_permission.0).len(), 1);
         let fresh = launch(&mut app, &beta, "beta", "beta-private-second-task");
         finish(&mut app, &beta).await;
         assert_ne!(fresh, b);
