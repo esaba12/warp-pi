@@ -7,10 +7,12 @@ use std::time::Duration;
 use ai_types::AIConversationId;
 use anyhow::{Context as _, Result, anyhow, ensure};
 use async_process::Child;
+use cloud_object_models::HarnessModelConfig;
 use command::Stdio;
 use command::r#async::Command;
 use futures::FutureExt;
 use futures::channel::oneshot;
+use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -28,6 +30,7 @@ use super::connection::{
     AcpConnection, AgentRequestHandler, InboundRequestId, Notifications, RpcError,
 };
 use super::mapping::{AcpTurnMapper, TurnEvent};
+use super::model_config::configure_model_and_thinking_through_acp;
 use super::policy::{PolicyDecision, PolicyRequest};
 use super::protocol::{
     self, PermissionOptionKind, PermissionOutcome, PromptResponse, RequestPermissionParams,
@@ -104,6 +107,7 @@ struct Source {
     id: AIConversationId,
     cwd: PathBuf,
     goal: String,
+    model: Option<String>,
 }
 
 pub(crate) struct Pane {
@@ -401,7 +405,7 @@ fn start_pinned_turn(view: &mut TerminalView, launch: Launch, prompt: TurnPrompt
     pane.status = "Starting Pi".into();
     let is_handoff = matches!(launch, Launch::Handoff(_));
     if let Launch::New(cwd) = &launch {
-        pane.source = Some(Source { id: conversation, cwd: cwd.clone(), goal: prompt.display.clone() });
+        pane.source = Some(Source { id: conversation, cwd: cwd.clone(), goal: prompt.display.split("\n\nProject context ").next().unwrap_or(&prompt.display).to_owned(), model: None });
     }
     if !is_handoff {
     view.enter_agent_view_for_conversation(
@@ -428,6 +432,7 @@ fn start_pinned_turn(view: &mut TerminalView, launch: Launch, prompt: TurnPrompt
     view.ai_controller().update(ctx, |controller, _| {
         controller.set_external_harness_cancel_sink(cancel)
     });
+    let source_model = view.attended_pi.as_ref().and_then(|p| p.source.as_ref()).and_then(|s| s.model.clone());
     let foreground = Arc::new(ctx.spawner());
     let background = ctx.background_executor().clone();
     let task = background.clone().spawn(async move {
@@ -441,7 +446,7 @@ fn start_pinned_turn(view: &mut TerminalView, launch: Launch, prompt: TurnPrompt
                         escape,
                         foreground.clone(),
                         background,
-                        None,
+                        SessionOpen::New(source_model.as_deref()),
                     )
                     .await?
                 }
@@ -455,7 +460,7 @@ fn start_pinned_turn(view: &mut TerminalView, launch: Launch, prompt: TurnPrompt
                             escape,
                             foreground.clone(),
                             background,
-                            Some(prior),
+                            SessionOpen::Restore(prior),
                         )
                         .await
                         .context("Could not restore the previous Pi session")?
@@ -540,6 +545,7 @@ fn start_pinned_turn(view: &mut TerminalView, launch: Launch, prompt: TurnPrompt
 }
 
 struct PiSession {
+    model: Option<String>,
     child: Child,
     cwd: PathBuf,
     user_history: Sha256,
@@ -550,6 +556,24 @@ struct PiSession {
     conversation: AIConversationId,
 }
 
+enum SessionOpen<'a> {
+    New(Option<&'a str>),
+    Restore(&'a PiSession),
+}
+
+#[derive(Deserialize)]
+struct OpenedSession {
+    #[serde(flatten)]
+    session: protocol::NewSessionResponse,
+    models: Option<SelectedModel>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SelectedModel {
+    current_model_id: String,
+}
+
 async fn open_session(
     adapter: PathBuf,
     cwd: &Path,
@@ -557,8 +581,12 @@ async fn open_session(
     escape: EscapeChar,
     foreground: Arc<ViewSpawner<TerminalView>>,
     background: Arc<Background>,
-    prior: Option<&PiSession>,
+    open: SessionOpen<'_>,
 ) -> Result<PiSession> {
+    let prior = match open {
+        SessionOpen::Restore(prior) => Some(prior),
+        SessionOpen::New(_) => None,
+    };
     let mut child = Command::new(adapter)
         .current_dir(cwd)
         .stdin(Stdio::piped())
@@ -573,7 +601,7 @@ async fn open_session(
         handler,
         &background,
     );
-    let id = tokio::time::timeout(super::HANDSHAKE_TIMEOUT, async {
+    let (id, model) = tokio::time::timeout(super::HANDSHAKE_TIMEOUT, async {
         let init: protocol::InitializeResponse = connection
             .request(
                 protocol::METHOD_INITIALIZE,
@@ -622,9 +650,9 @@ async fn open_session(
                 replay.finalize() == prior.user_history.clone().finalize(),
                 "saved Pi user history does not match this conversation"
             );
-            return Ok(prior.id.clone());
+            return Ok((prior.id.clone(), prior.model.clone()));
         }
-        let opened: protocol::NewSessionResponse = connection
+        let mut opened: OpenedSession = connection
             .request(
                 protocol::METHOD_SESSION_NEW,
                 protocol::NewSessionParams {
@@ -633,11 +661,18 @@ async fn open_session(
                 },
             )
             .await?;
-        Ok::<_, anyhow::Error>(opened.session_id)
+        let mut model = opened.models.map(|m| m.current_model_id);
+        if let SessionOpen::New(Some(expected)) = open && model.as_deref() != Some(expected) {
+            let config = HarnessModelConfig { model_id: expected.to_owned(), reasoning_level: None };
+            configure_model_and_thinking_through_acp(&connection, &mut opened.session, Some(&config)).await?;
+            model = Some(expected.to_owned());
+        }
+        Ok::<_, anyhow::Error>((opened.session.session_id, model))
     })
     .await??;
     session.set(id.clone()).expect("single session");
     Ok(PiSession {
+        model,
         child,
         cwd: cwd.to_owned(),
         user_history: prior.map(|s| s.user_history.clone()).unwrap_or_default(),
@@ -662,7 +697,8 @@ async fn run_turn(
     let connection = &session.connection;
     let notifications = &session.notifications;
     let id = &session.id;
-    let request_id = foreground
+    let model = session.model.clone();
+    let (request_id, mut awaiting_handoff) = foreground
         .spawn(move |view, ctx| {
             let turn = view
                 .ai_controller()
@@ -672,10 +708,15 @@ async fn run_turn(
                 .map_err(|e| anyhow!("{e}"))?;
             let request = turn.request_id.clone();
             let pane = view.attended_pi.as_mut().unwrap();
+            let source = pane.source.as_mut().context("missing Pi conversation")?;
+            let awaiting_handoff = source.id != conversation;
+            if !awaiting_handoff {
+                source.model = model;
+            }
             pane.turn = Some(turn);
             pane.status = "Pi is running".into();
             ctx.notify();
-            Ok::<_, anyhow::Error>(request)
+            Ok::<_, anyhow::Error>((request, awaiting_handoff))
         })
         .await??;
     let mut mapper = AcpTurnMapper::new(session.task_id.clone(), request_id, Default::default());
@@ -694,7 +735,7 @@ async fn run_turn(
     if cancels.try_recv().is_ok() {
         return Ok(StopReason::Cancelled);
     }
-    let mut response = connection
+    let submission = connection
         .send_request::<_, PromptResponse>(
             protocol::METHOD_SESSION_PROMPT,
             protocol::PromptParams {
@@ -702,8 +743,15 @@ async fn run_turn(
                 prompt: vec![protocol::ContentBlock::Text { text: prompt.text }],
             },
         )
-        .await?;
-    foreground.spawn(move |view, ctx| activate_handoff(view, conversation, ctx)).await?;
+        .await;
+    let show_destination = || foreground.spawn(move |view, ctx| activate_handoff(view, conversation, ctx));
+    let mut response = match submission {
+        Ok(response) => response,
+        Err(error) => {
+            if awaiting_handoff { show_destination().await?; }
+            return Err(error.context("Pi prompt delivery is uncertain. Inspect this conversation before retrying."));
+        }
+    };
     let update = |note: super::connection::InboundNotification,
                   mapper: &mut AcpTurnMapper|
      -> Result<Vec<TurnEvent>> {
@@ -721,6 +769,10 @@ async fn run_turn(
                 answer = &mut response => break answer,
                 note = notifications.recv() => {
                     let events = update(note?, &mut mapper)?;
+                    if awaiting_handoff && !events.is_empty() {
+                        show_destination().await?;
+                        awaiting_handoff = false;
+                    }
                     apply(foreground, conversation, &mut mapper, events).await?;
                 }
                 Ok(ExternalHarnessCancel) = cancels.recv() => {
@@ -742,6 +794,10 @@ async fn run_turn(
     while let Ok(note) = notifications.try_recv() {
         let events = update(note, &mut mapper)?;
         apply(foreground, conversation, &mut mapper, events).await?;
+    }
+    if awaiting_handoff && !matches!(&result, Err(error) if error.is::<RpcError>()) {
+        // A disconnected adapter may already have accepted the prompt. Keep its receipt visible.
+        show_destination().await?;
     }
     let result = result.with_context(|| {
         if mapper.unfinished_tool_call_ids().next().is_some() {
@@ -889,6 +945,7 @@ fn handler(
                         return false;
                     }
                     pane.pending.push_back(pending);
+                    activate_handoff(view, conversation, ctx);
                     ctx.notify();
                     true
                 })
