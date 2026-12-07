@@ -349,7 +349,7 @@ fn start_turn(
     }
     let (cancel, cancels) = async_channel::unbounded();
     let pane = view.attended_pi.as_mut().unwrap();
-    let idle = pane.idle_session.take();
+    let mut idle = pane.idle_session.take().filter(|_| existing.is_some());
     pane.cancel = Some(cancel.clone());
     view.ai_controller().update(ctx, |controller, _| {
         controller.set_external_harness_cancel_sink(cancel)
@@ -358,21 +358,22 @@ fn start_turn(
     let background = ctx.background_executor().clone();
     let task = background.clone().spawn(async move {
         let result = async {
-            let session = match launch {
+            let mut session = match launch {
                 Launch::New(cwd) => {
-                    drop(idle);
-                    open_session(
-                        adapter,
-                        cwd,
-                        conversation,
-                        escape,
-                        foreground.clone(),
-                        background,
-                    )
-                    .await?
+                    open_session(adapter, &cwd, conversation, escape, foreground.clone(), background, None).await?
                 }
-                Launch::FollowUp(_) => idle.context("Pi session ended")?,
+                Launch::FollowUp(_) => {
+                    let prior = idle.as_mut().context("Pi session ended")?;
+                    if prior.child.try_status()?.is_some() || prior.notifications.is_closed() {
+                        open_session(adapter, &prior.cwd, conversation, escape, foreground.clone(), background, Some(prior))
+                            .await.context("Could not restore the previous Pi session")?
+                    } else {
+                        idle.take().expect("idle session")
+                    }
+                }
             };
+            drop(idle.take());
+            session.user_history.update(Sha256::digest(prompt.text.trim().as_bytes()));
             let reason =
                 run_turn(&session, prompt, existing.is_none(), &foreground, cancels).await?;
             Ok::<_, anyhow::Error>((reason, session))
@@ -383,6 +384,7 @@ fn start_turn(
                 let pane = view.attended_pi.as_mut().unwrap();
                 let turn = pane.turn.take();
                 pane.cancel = None;
+                pane.idle_session = idle;
                 let result = result.map(|(reason, session)| {
                     if matches!(reason, StopReason::EndTurn) {
                         pane.idle_session = Some(session);
@@ -426,7 +428,9 @@ fn start_turn(
 }
 
 struct PiSession {
-    _child: Child,
+    child: Child,
+    cwd: PathBuf,
+    user_history: Sha256,
     connection: AcpConnection,
     notifications: Notifications,
     id: String,
@@ -436,14 +440,15 @@ struct PiSession {
 
 async fn open_session(
     adapter: PathBuf,
-    cwd: PathBuf,
+    cwd: &Path,
     conversation: AIConversationId,
     escape: EscapeChar,
     foreground: Arc<ViewSpawner<TerminalView>>,
     background: Arc<Background>,
+    prior: Option<&PiSession>,
 ) -> Result<PiSession> {
     let mut child = Command::new(adapter)
-        .current_dir(&cwd)
+        .current_dir(cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .kill_on_drop(true)
@@ -456,7 +461,7 @@ async fn open_session(
         handler,
         &background,
     );
-    let opened: protocol::NewSessionResponse =
+    let id =
         tokio::time::timeout(super::HANDSHAKE_TIMEOUT, async {
             let init: protocol::InitializeResponse = connection
                 .request(
@@ -468,7 +473,32 @@ async fn open_session(
                 init.protocol_version == protocol::PROTOCOL_VERSION,
                 "unsupported Pi ACP version"
             );
-            connection
+            if let Some(prior) = prior {
+                ensure!(init.agent_capabilities.load_session, "Pi cannot load saved sessions");
+                let _: Option<protocol::LoadSessionResponse> = connection.request(
+                    protocol::METHOD_SESSION_LOAD,
+                    protocol::LoadSessionParams {
+                        session_id: prior.id.clone(),
+                        cwd: cwd.display().to_string(),
+                        mcp_servers: vec![],
+                    },
+                ).await?;
+                // Pi can open an empty transcript at a missing session path. Check its replay
+                // before sending new work, and keep replayed actions out of Warp's history.
+                let mut replay = Sha256::new();
+                while let Ok(note) = notifications.try_recv() {
+                    if note.method == protocol::METHOD_SESSION_UPDATE
+                        && note.params["sessionId"].as_str() == Some(prior.id.as_str())
+                        && note.params.pointer("/update/sessionUpdate").and_then(Value::as_str) == Some("user_message_chunk")
+                        && let Some(text) = note.params.pointer("/update/content/text").and_then(Value::as_str)
+                    {
+                        replay.update(Sha256::digest(text.trim().as_bytes()));
+                    }
+                }
+                ensure!(replay.finalize() == prior.user_history.clone().finalize(), "saved Pi user history does not match this conversation");
+                return Ok(prior.id.clone());
+            }
+            let opened: protocol::NewSessionResponse = connection
                 .request(
                     protocol::METHOD_SESSION_NEW,
                     protocol::NewSessionParams {
@@ -476,17 +506,19 @@ async fn open_session(
                         mcp_servers: vec![],
                     },
                 )
-                .await
+                .await?;
+            Ok::<_, anyhow::Error>(opened.session_id)
         })
         .await??;
-    let id = opened.session_id;
     session.set(id.clone()).expect("single session");
     Ok(PiSession {
-        _child: child,
+        child,
+        cwd: cwd.to_owned(),
+        user_history: prior.map(|s| s.user_history.clone()).unwrap_or_default(),
         connection,
         notifications,
         id,
-        task_id: Uuid::new_v4().to_string(),
+        task_id: prior.map(|s| s.task_id.clone()).unwrap_or_else(|| Uuid::new_v4().to_string()),
         conversation,
     })
 }

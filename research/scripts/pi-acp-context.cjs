@@ -27,19 +27,19 @@ async function main() {
     assert.ok(match && req.method === "POST", "unexpected model route");
     const label = match[1];
     const call = ++counts[label];
-    assert.ok(call <= (label === "beta" ? 3 : 2), "unexpected extra model request");
+    assert.ok(call <= (label === "beta" ? 4 : 2), "unexpected extra model request");
     const parts = [];
     for await (const part of req) parts.push(part);
     const { messages } = JSON.parse(Buffer.concat(parts).toString());
     const body = JSON.stringify(messages);
     const expected = label === "beta" && call >= 2 ? second : first;
     const task = label === "alpha" ? "alpha-private-task"
-      : ["beta-private-first-task", "beta-private-follow-up", "beta-private-second-task"][call - 1];
+      : ["beta-private-first-task", "beta-private-follow-up", "beta-private-recovered", "beta-private-second-task"][call - 1];
     const user = messages.filter(message => message.role === "user")
       .map(message => JSON.stringify(message.content)).at(-1);
     assert.ok(user.includes(task) && user.includes(expected.trim()) && user.includes(revision(expected)),
       label + " missing pinned instructions in user message");
-    const current = label === "beta" && call === 2 ? user : body;
+    const current = label === "beta" && (call === 2 || call === 3) ? user : body;
     assert.ok(!current.includes((expected === first ? second : first).trim()), label + " mixed revisions");
     assert.ok(!body.includes(label === "alpha" ? "beta-private" : "alpha-private"), label + " leaked sibling transcript");
 
@@ -54,9 +54,14 @@ async function main() {
         JSON.stringify(message.content).includes("beta-private-ORCHID-73")), "missing Beta's earlier reply");
       assert.ok(body.includes("beta-private-first-task") && body.includes(first.trim()),
         "missing Beta's earlier user query");
+    } else if (label === "beta" && call === 3) {
+      for (const previous of ["beta-private-first-task", "beta-private-ORCHID-73", "beta-private-follow-up-reply"]) {
+        assert.ok(body.includes(previous), "restored session missing " + previous);
+      }
+      assert.ok(!body.includes("beta-private-missing-transcript"), "failed recovery submitted a prompt");
       betaUpdated.resolve();
     } else if (label === "beta") {
-      for (const stale of ["beta-private-first", "beta-private-ORCHID-73", "beta-private-follow-up", first.trim()]) {
+      for (const stale of ["beta-private-first", "beta-private-ORCHID-73", "beta-private-follow-up", "beta-private-recovered", first.trim()]) {
         assert.ok(!body.includes(stale), "new Beta conversation inherited " + stale);
       }
     } else {
@@ -98,8 +103,8 @@ async function main() {
     const [exitCode] = await once(child, "close");
     assert.deepEqual(errors, []);
     assert.equal(exitCode, 0, "Warp conversation test failed");
-    assert.deepEqual(counts, { alpha: 2, beta: 3 });
-    console.log("PASS: same-session history and revision labels, sibling isolation, and fresh-launch isolation");
+    assert.deepEqual(counts, { alpha: 2, beta: 4 });
+    console.log("PASS: idle adapter recovery, same-session history and revision labels, sibling isolation, and fresh-launch isolation");
   } finally {
     server.closeAllConnections();
     server.close();

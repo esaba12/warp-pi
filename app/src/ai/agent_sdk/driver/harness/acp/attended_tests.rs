@@ -67,7 +67,7 @@ fn configured_context_must_be_readable_before_a_turn_can_start() {
 #[test]
 #[ignore = "run via research/scripts/pi-acp-context.cjs with the pinned local Pi packages"]
 fn shared_context_reaches_independent_pi_conversations() {
-    async fn finish(app: &mut App, terminal: &ViewHandle<TerminalView>) {
+    async fn wait_for_turn(app: &mut App, terminal: &ViewHandle<TerminalView>) -> String {
         let timeout = Instant::now() + Duration::from_secs(30);
         loop {
             let (running, status) = terminal.read(app, |view, _| {
@@ -75,12 +75,15 @@ fn shared_context_reaches_independent_pi_conversations() {
                 (pane.conversation.is_some(), pane.status.clone())
             });
             if !running {
-                assert_eq!(status, "Pi · EndTurn");
-                return;
+                return status;
             }
             assert!(Instant::now() < timeout, "Pi timed out: {status}");
             async_io::Timer::after(Duration::from_millis(20)).await;
         }
+    }
+
+    async fn finish(app: &mut App, terminal: &ViewHandle<TerminalView>) {
+        assert_eq!(wait_for_turn(app, terminal).await, "Pi · EndTurn");
     }
 
     App::test((), |mut app| async move {
@@ -124,7 +127,7 @@ fn shared_context_reaches_independent_pi_conversations() {
                 (
                     session.conversation,
                     session.id.clone(),
-                    session._child.id(),
+                    session.child.id(),
                 )
             })
         };
@@ -168,6 +171,37 @@ fn shared_context_reaches_independent_pi_conversations() {
                 ),
             ]
         );
+        let exit = beta.update(&mut app, |view, _| {
+            let child = &mut view.attended_pi.as_mut().unwrap().idle_session.as_mut().unwrap().child;
+            child.kill().unwrap();
+            child.status()
+        });
+        assert!(!exit.await.unwrap().success());
+        let prior_queries = queries(&app, b);
+        let session_map: Value = serde_json::from_slice(
+            &std::fs::read(root.join("beta/.pi/pi-acp/session-map.json")).unwrap()
+        ).unwrap();
+        let transcript = PathBuf::from(session_map["sessions"][&first_session.1]["sessionFile"].as_str().unwrap());
+        let saved = root.join("saved-beta.jsonl");
+        std::fs::rename(&transcript, &saved).unwrap();
+        beta.update(&mut app, |view, ctx| {
+            start_turn(view, Launch::FollowUp(b), "beta-private-missing-transcript", ctx);
+        });
+        assert!(wait_for_turn(&mut app, &beta).await.contains("Could not restore the previous Pi session"));
+        assert_eq!(queries(&app, b), prior_queries);
+
+        std::fs::rename(saved, transcript).unwrap();
+        beta.update(&mut app, |view, ctx| {
+            start_turn(view, Launch::FollowUp(b), "beta-private-recovered", ctx);
+        });
+        finish(&mut app, &beta).await;
+        let recovered = beta_session(&app);
+        assert_eq!(recovered.0, b);
+        assert_eq!(recovered.1, first_session.1);
+        assert_ne!(recovered.2, first_session.2);
+        let mut expected = prior_queries;
+        expected.push(format!("beta-private-recovered\n\nProject context {}", &second_hash[..12]));
+        assert_eq!(queries(&app, b), expected);
         finish(&mut app, &alpha).await;
         assert_eq!(queries(&app, a), [alpha_query]);
 
