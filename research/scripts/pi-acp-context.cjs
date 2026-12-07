@@ -27,19 +27,19 @@ async function main() {
     assert.ok(match && req.method === "POST", "unexpected model route");
     const label = match[1];
     const call = ++counts[label];
-    assert.ok(call <= (label === "beta" ? 4 : 2), "unexpected extra model request");
+    assert.ok(call <= (label === "beta" ? 5 : 2), "unexpected extra model request");
     const parts = [];
     for await (const part of req) parts.push(part);
     const { messages } = JSON.parse(Buffer.concat(parts).toString());
     const body = JSON.stringify(messages);
     const expected = label === "beta" && call >= 2 ? second : first;
     const task = label === "alpha" ? "alpha-private-task"
-      : ["beta-private-first-task", "beta-private-follow-up", "beta-private-recovered", "beta-private-second-task"][call - 1];
+      : ["beta-private-first-task", "beta-private-follow-up", "beta-private-recovered", "beta-private-interrupted", "beta-private-second-task"][call - 1];
     const user = messages.filter(message => message.role === "user")
       .map(message => JSON.stringify(message.content)).at(-1);
     assert.ok(user.includes(task) && user.includes(expected.trim()) && user.includes(revision(expected)),
       label + " missing pinned instructions in user message");
-    const current = label === "beta" && (call === 2 || call === 3) ? user : body;
+    const current = label === "beta" && (call >= 2 && call <= 4) ? user : body;
     assert.ok(!current.includes((expected === first ? second : first).trim()), label + " mixed revisions");
     assert.ok(!body.includes(label === "alpha" ? "beta-private" : "alpha-private"), label + " leaked sibling transcript");
 
@@ -59,18 +59,21 @@ async function main() {
         assert.ok(body.includes(previous), "restored session missing " + previous);
       }
       assert.ok(!body.includes("beta-private-missing-transcript"), "failed recovery submitted a prompt");
+    } else if (label === "beta" && call === 5) {
       betaUpdated.resolve();
-    } else if (label === "beta") {
-      for (const stale of ["beta-private-first", "beta-private-ORCHID-73", "beta-private-follow-up", "beta-private-recovered", first.trim()]) {
+      for (const stale of ["beta-private-first", "beta-private-ORCHID-73", "beta-private-follow-up", "beta-private-recovered", "beta-private-interrupted", first.trim()]) {
         assert.ok(!body.includes(stale), "new Beta conversation inherited " + stale);
       }
-    } else {
+    } else if (label === "alpha") {
       assert.ok(body.includes("alpha-private-readback"), "missing Alpha's own tool result");
     }
     res.writeHead(200, { "Content-Type": "text/event-stream" });
-    if (label === "alpha" && call === 1) {
-      const tool = { index: 0, id: "alpha-private-read", type: "function",
-        function: { name: "read", arguments: JSON.stringify({path: "evidence.txt"}) } };
+    if ((label === "alpha" && call === 1) || (label === "beta" && call === 4)) {
+      const tool = label === "alpha"
+        ? { index: 0, id: "alpha-private-read", type: "function",
+            function: { name: "read", arguments: JSON.stringify({path: "evidence.txt"}) } }
+        : { index: 0, id: "beta-private-write", type: "function",
+            function: { name: "write", arguments: JSON.stringify({path: "beta-private-marker.txt", content: "beta-private-effect"}) } };
       res.write("data: " + JSON.stringify({ id: "chatcmpl-context", object: "chat.completion.chunk",
         model: "offline-test", choices: [{ index: 0, delta: { role: "assistant", tool_calls: [tool] },
           finish_reason: null }] }) + "\n\n");
@@ -92,6 +95,9 @@ async function main() {
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
     const adapter = await prepareAdapter(root, ["alpha", "beta"], server.address().port, false);
+    const extensions = path.join(root, "beta", "agent", "extensions");
+    await fs.mkdir(extensions);
+    await fs.copyFile(path.join(__dirname, "pi-acp-interrupt-write.ts"), path.join(extensions, "interrupt-write.ts"));
     await fs.writeFile(source, first);
     await fs.writeFile(path.join(root, "next-instructions.md"), second);
     await fs.writeFile(path.join(root, "alpha", "evidence.txt"), "alpha-private-readback");
@@ -103,8 +109,9 @@ async function main() {
     const [exitCode] = await once(child, "close");
     assert.deepEqual(errors, []);
     assert.equal(exitCode, 0, "Warp conversation test failed");
-    assert.deepEqual(counts, { alpha: 2, beta: 4 });
-    console.log("PASS: idle adapter recovery, same-session history and revision labels, sibling isolation, and fresh-launch isolation");
+    assert.deepEqual(counts, { alpha: 2, beta: 5 });
+    assert.equal(await fs.readFile(path.join(root, "beta", "write-count.txt"), "utf8"), "write\n");
+    console.log("PASS: interrupted write recorded once, idle adapter recovery, same-session history and revision labels, sibling isolation, and fresh-launch isolation");
   } finally {
     server.closeAllConnections();
     server.close();

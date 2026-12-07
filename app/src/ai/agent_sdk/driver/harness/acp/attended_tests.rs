@@ -1,4 +1,6 @@
 use instant::Instant;
+use nix::sys::signal::{kill, Signal};
+use nix::unistd::Pid;
 use warpui::{App, ViewHandle};
 
 use super::*;
@@ -222,8 +224,36 @@ fn shared_context_reaches_independent_pi_conversations() {
             &second_hash[..12]
         ));
         assert_eq!(queries(&app, b), expected);
-        finish(&mut app, &alpha).await;
-        assert_eq!(queries(&app, a), [alpha_query]);
+        beta.update(&mut app, |view, ctx| {
+            start_turn(view, Launch::FollowUp(b), "beta-private-interrupted", ctx);
+        });
+        let timeout = Instant::now() + Duration::from_secs(30);
+        let pending_key = loop {
+            if let Some(key) = beta.read(&app, |view, _| {
+                let pending = view.attended_pi.as_ref()?.pending.front()?;
+                assert!(pending.description.contains("Fixture write completed"));
+                Some(pending.key.clone())
+            }) {
+                break key;
+            }
+            assert!(Instant::now() < timeout, "timed out waiting for held write result");
+            async_io::Timer::after(Duration::from_millis(20)).await;
+        };
+        assert_eq!(std::fs::read_to_string(root.join("beta/beta-private-marker.txt")).unwrap(), "beta-private-effect");
+        kill(Pid::from_raw(recovered.2.try_into().unwrap()), Signal::SIGKILL).unwrap();
+        let status = wait_for_turn(&mut app, &beta).await;
+        assert!(status.contains("tool outcome is unknown"), "{status}");
+        app.read(|ctx| {
+            let history = BlocklistAIHistoryModel::as_ref(ctx);
+            let error = history.conversation(&b).unwrap().status_error_message().unwrap();
+            assert!(error.contains("tool outcome is unknown"), "{error}");
+        });
+        beta.update(&mut app, |view, ctx| {
+            assert!(!view.attended_pi.as_mut().unwrap().answer(&pending_key, Decision::Allow));
+            start_turn(view, Launch::FollowUp(b), "beta-private-stale-retry", ctx);
+        });
+        expected.push(format!("beta-private-interrupted\n\nProject context {}", &second_hash[..12]));
+        assert_eq!(queries(&app, b), expected);
 
         let fresh = launch(&mut app, &beta, "beta", "beta-private-second-task");
         finish(&mut app, &beta).await;
@@ -236,5 +266,7 @@ fn shared_context_reaches_independent_pi_conversations() {
                 &second_hash[..12]
             )]
         );
+        finish(&mut app, &alpha).await;
+        assert_eq!(queries(&app, a), [alpha_query]);
     });
 }

@@ -430,7 +430,15 @@ fn start_turn(
                                 &turn.stream_id,
                                 ResponseEvent {
                                     r#type: Some(response_event::Type::Finished(
-                                        stream_finished_for(result.unwrap_or(StopReason::Unknown)),
+                                        match result {
+                                            Ok(reason) => stream_finished_for(reason),
+                                            Err(error) => response_event::StreamFinished {
+                                                reason: Some(response_event::stream_finished::Reason::InternalError(
+                                                    response_event::stream_finished::InternalError { message: error.to_string() },
+                                                )),
+                                                ..Default::default()
+                                            }
+                                        },
                                     )),
                                 },
                                 ctx,
@@ -621,9 +629,12 @@ async fn run_turn(
     };
     let result = loop {
         tokio::select! {
-            answer = &mut response => break answer?,
+            answer = &mut response => break answer,
             note = notifications.recv() => {
-                let events = update(note?, &mut mapper)?;
+                let Ok(note) = note else {
+                    break Err(anyhow!("Pi connection closed"));
+                };
+                let events = update(note, &mut mapper)?;
                 apply(foreground, conversation, &mut mapper, events).await?;
             }
             Ok(ExternalHarnessCancel) = cancels.recv() => {
@@ -636,7 +647,7 @@ async fn run_turn(
                 }).await?;
                 connection.notify(protocol::METHOD_SESSION_CANCEL, protocol::CancelParams {session_id: id.clone()}).await?;
                 connection.cancel_pending_permission_requests(id).await;
-                break tokio::time::timeout(Duration::from_secs(15), &mut response).await??;
+                break tokio::time::timeout(Duration::from_secs(15), &mut response).await?;
             }
         }
     };
@@ -644,6 +655,13 @@ async fn run_turn(
         let events = update(note, &mut mapper)?;
         apply(foreground, conversation, &mut mapper, events).await?;
     }
+    let result = result.with_context(|| {
+        if mapper.has_unfinished_tool_calls() {
+            "Pi turn interrupted before a tool result arrived. The tool outcome is unknown. Check the workspace before retrying."
+        } else {
+            "Pi turn interrupted before completion."
+        }
+    })?;
     let events = mapper.finish_events();
     apply(foreground, conversation, &mut mapper, events).await?;
     Ok(result.stop_reason)

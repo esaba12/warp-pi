@@ -440,6 +440,10 @@ impl AcpTurnMapper {
         }
     }
 
+    pub(super) fn has_unfinished_tool_calls(&self) -> bool {
+        self.tool_calls.values().any(|call| !call.has_result)
+    }
+
     /// Events that close the turn: a cancelled result for every tool call the agent never
     /// finished, so nothing is left pending in the conversation.
     pub(super) fn finish_events(&mut self) -> Vec<TurnEvent> {
