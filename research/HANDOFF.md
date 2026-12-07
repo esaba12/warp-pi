@@ -52,10 +52,18 @@ CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 \
   .note/runtime-probe/node_modules/node/bin/node research/scripts/pi-acp-restart.cjs
 ```
 
-The first process hands off Alpha and exits while Beta’s completed fixture write is
-waiting to return its tool result. A second Warp test process restores both panes. It
-checks the destination Warp and Pi IDs, one new provider request for Alpha’s follow-up,
-access to the original handoff source, and a single marker write for Beta.
+The first process finishes two independent sessions, including a handoff, then exits
+while a third session is waiting to return a tool result for a write it already performed.
+A second Warp test process restores the panes and submits `continue` through both
+completed composers. The check compares the Warp and Pi IDs, counts the provider
+requests, reopens the original handoff source and counts executions of the interrupted
+write.
+
+In the isolated macOS desktop run, the baseline reopened both transcripts without their
+Pi controls. After the fix, quitting Warp and launching it again restored Alpha and Beta’s
+handoff destination with their original Warp and Pi IDs. The loopback provider stayed
+at three requests across relaunch. Both panes showed **Pi session restored**, and Beta
+showed **Open source**. The Mac locked before the remaining desktop interactions.
 
 ## What already works
 
