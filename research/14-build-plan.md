@@ -64,6 +64,9 @@ provider billing silently.
 
 ## Handoff button behavior and acceptance
 
+The attended Pi implementation passed the four-state headless check on macOS arm64.
+[Observed results and input comparison](experiments/2026-12-06-pi-project-context.md#compact-handoff)
+
 - Capture the source conversation and a cutoff when the user clicks. Stop an active turn,
   expire pending approvals, and record the last confirmed tool outcomes. If a tool may
   already have acted, include what the next agent should inspect before taking action.

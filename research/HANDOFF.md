@@ -1,9 +1,9 @@
 # Warp Pi handoff · 2026-12-06
 
-**The headless Pi check now covers an adapter exit during a write.** Beta changed a
-temporary file before the adapter exited. Warp recorded an interrupted turn with an
-unknown tool outcome, and the fixture observed exactly one write. Alpha finished its
-original turn. Idle adapter recovery and fresh-session isolation still pass.
+**Handoff is available in the opt-in attended Pi pane.** Click it while idle, streaming,
+waiting for approval, or interrupted. Warp captures a compact prompt, stops any current
+turn, and opens a fresh Pi session and Warp conversation in the same pane. The exact
+opening prompt is visible in the destination. The source remains in conversation history.
 
 ## Verify without taking over a tab
 
@@ -17,10 +17,12 @@ CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 \
   .note/runtime-probe/node_modules/node/bin/node research/scripts/pi-acp-context.cjs
 ```
 
-The seven-request run covers same-session follow-ups, idle recovery with a missing and
-then restored transcript, interruption during a write, and a fresh Beta launch. The
-interruption check reads the error from both the pane and its native conversation.
-[Interruption experiment](experiments/2026-12-06-pi-project-context.md#interruption-during-a-write)
+The eleven-request run covers four handoffs, a failed launch, duplicate clicks,
+same-session follow-ups, idle recovery, an interrupted write, and fresh-launch isolation.
+On a long fixture, the first handoff reduced the serialized provider messages from
+63,277 bytes to 3,703 bytes while preserving the goal, earlier private evidence,
+current instructions, and unknown write outcome.
+[Headless handoff results](experiments/2026-12-06-pi-project-context.md#compact-handoff)
 
 ## What already works
 
@@ -40,10 +42,9 @@ Warp can reconnect to a session between completed turns while the pane stays ope
 After an in-flight interruption, its history records the uncertainty. Restarting Warp
 and restoring the interrupted conversation remains a separate persistence experiment.
 
-The planned **Handoff** button will be available at any point. It will build a compact
-continuation prompt and open a fresh session in the same pane. The source will remain
-accessible, including any unconfirmed tool outcomes. The plan includes a headless
-token comparison on a long conversation.
+The button runs in the attended Pi debug fixture. It uses bounded excerpts from Warp
+history and needs no additional inference call. Actual billed usage and cross-runtime
+handoffs remain open. The next UI check is button discovery and layout in the desktop pane.
 [Handoff behavior and acceptance](14-build-plan.md#handoff-button-behavior-and-acceptance) ·
 [Native test](../app/src/ai/agent_sdk/driver/harness/acp/attended_tests.rs) ·
 [Provider request checks](scripts/pi-acp-context.cjs)

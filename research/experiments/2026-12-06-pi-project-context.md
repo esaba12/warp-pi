@@ -106,3 +106,32 @@ regular ACP tests passed separately.
 
 The file and execution count are independent fixture evidence. At runtime Warp only knows
 that the adapter stopped reporting before it confirmed the tool result.
+
+## Compact handoff
+
+Run the headless command at the top of this page. It invokes the desktop Handoff action
+through two in-memory Warp terminal views, the pinned Pi adapters and one loopback model.
+
+The button captures the source conversation and message cutoff, original goal, latest
+request, up to six recent public outputs or tool records, and up to four open tasks.
+The prompt carries current project instructions and any recorded uncertainty about tool
+effects. A follow-on handoff carries forward the bounded brief. Long logs stay in the
+source history. The destination uses the same working directory and configured Pi model.
+
+| State at click | Headless observation |
+| --- | --- |
+| Interrupted after a write | A forced adapter launch failure kept the source selected. A subsequent handoff opened fresh Warp and ACP IDs. The prompt included the affected file and unknown outcome. |
+| Idle | Two immediate clicks produced one destination prompt. The source transcript remained readable. |
+| Streaming | The destination received the partial `streaming-checkpoint` visible at the cutoff. |
+| Waiting for approval | A stale Allow action had no effect. The destination prompt named the pending approval and called for workspace inspection. |
+
+The provider saw exactly one user message and zero prior assistant or tool messages
+on each destination’s first request. All requests used the fixture model and stayed on
+the correct agent’s route. Alpha finished independently. Beta’s original write count
+remained one.
+
+The macOS arm64 run compared the complete serialized `messages` arrays for Beta’s
+long same-session follow-up and its first handoff. They measured 63,277 and 3,703 UTF-8
+bytes respectively, about a 94% reduction. At four bytes per token, that estimates
+15,820 and 926 tokens. The fixture reports no tokenizer or billing measurements.
+The 219 regular ACP tests ran separately.
