@@ -441,7 +441,10 @@ impl AcpTurnMapper {
     }
 
     pub(super) fn unfinished_tool_call_ids(&self) -> impl Iterator<Item = &String> {
-        self.tool_calls.iter().filter(|(_, call)| !call.has_result).map(|(id, _)| id)
+        self.tool_calls
+            .iter()
+            .filter(|(_, call)| !call.has_result)
+            .map(|(id, _)| id)
     }
 
     /// Events that close the turn: a cancelled result for every tool call the agent never

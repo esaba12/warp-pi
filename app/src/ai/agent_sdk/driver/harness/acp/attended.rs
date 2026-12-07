@@ -431,14 +431,18 @@ fn start_turn(
                                 Ok(reason) => stream_finished_for(reason),
                                 Err(error) => StreamFinished {
                                     reason: Some(stream_finished::Reason::InternalError(
-                                        stream_finished::InternalError { message: error.to_string() },
+                                        stream_finished::InternalError {
+                                            message: error.to_string(),
+                                        },
                                     )),
                                     ..Default::default()
                                 },
                             };
                             controller.apply_external_harness_event(
                                 &turn.stream_id,
-                                ResponseEvent { r#type: Some(response_event::Type::Finished(finished)) },
+                                ResponseEvent {
+                                    r#type: Some(response_event::Type::Finished(finished)),
+                                },
                                 ctx,
                             );
                         }
