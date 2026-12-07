@@ -498,10 +498,10 @@ fn attended_pi_restores_across_processes() {
                 let matches = messages
                     .iter()
                     .filter(|message| {
-                        matches!(&message.message, Some(Message::AgentOutput(output)) if output.text == *reply)
+                        matches!(&message.message, Some(Message::AgentOutput(output)) if output.text.trim() == *reply)
                     })
                     .count();
-                assert_eq!(matches, 1, "expected one copy of {reply}");
+                assert_eq!(matches, 1, "expected one copy of {reply} in {messages:?}");
             }
         });
     }

@@ -1023,6 +1023,10 @@ async fn run_turn(
     } else {
         vec![mapper.user_query_action(&prompt.display, None)]
     };
+    if cancels.try_recv().is_ok() {
+        return Ok(StopReason::Cancelled);
+    }
+    saved.save(state_dir)?;
     apply(
         foreground,
         conversation,
@@ -1030,15 +1034,17 @@ async fn run_turn(
         vec![TurnEvent::Actions(opening)],
     )
     .await?;
-    if cancels.try_recv().is_ok() {
-        return Ok(StopReason::Cancelled);
-    }
-    saved.save(state_dir)?;
-    if !awaiting_handoff {
-        foreground.spawn(|view, _| {
+    foreground.spawn(move |view, ctx| {
+        // Startup filters out conversations without persisted tasks, including an interrupted first turn.
+        BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
+            if let Some(task) = history.conversation_mut(&conversation) {
+                task.write_updated_conversation_state(ctx);
+            }
+        });
+        if !awaiting_handoff {
             view.attended_pi.as_mut().unwrap().resume_session = None;
-        }).await?;
-    }
+        }
+    }).await?;
     let submission = connection
         .send_request::<_, PromptResponse>(
             protocol::METHOD_SESSION_PROMPT,
