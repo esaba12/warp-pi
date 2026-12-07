@@ -1,7 +1,7 @@
 # Shared project context across two Pi conversations
 
 The attended Pi launcher accepts a UTF-8 project instructions file through
-`WARP_PI_PROJECT_INSTRUCTIONS`. At launch, Warp reads the file once. The native
+`WARP_PI_PROJECT_INSTRUCTIONS`. At the start of each turn, Warp reads the file once. The native
 user query shows the first 12 hexadecimal digits of the file’s SHA-256 hash. The ACP
 user message carries that label and the captured instructions. Each turn gets its own
 snapshot. An unreadable or empty configured file stops the launch.
@@ -26,9 +26,9 @@ The fixture cleans up when the test finishes.
 Alpha’s first model request waits until Beta submits its second task. Alpha then reads
 a file in its own temporary home, triggering a second model request after the context
 change. Each request must contain its expected task, revision label, and instructions.
-The endpoint rejects the other agent’s private markers or an unexpected revision.
+The endpoint rejects sibling markers and checks the revision on the current user message.
 
-## Observed on macOS arm64
+## Original fresh-launch experiment on macOS arm64
 
 Two runs passed with Pi 1.8.0, pi-acp 0.0.35, and Node 22.19.0. In the repeat
 run the endpoint recorded the following messages.
@@ -45,5 +45,26 @@ Alpha’s private read result in its final request and no sibling task or reply 
 in any request. The ACP suite passed 219 tests. The opt-in headless test ran separately.
 
 Beta’s second launch created a fresh Pi session and native conversation in the same
-test pane. Follow-ups in a persistent session and graphical layout remain unverified
-by this check.
+test pane. The extended check below retains this case.
+
+## Same-session follow-up
+
+Run the command above. After Beta’s first turn completes, the test replaces the
+instructions and sends a follow-up to the same Warp conversation. The first reply
+contains a private value that the follow-up prompt does not repeat. On macOS arm64,
+the provider observed the following five requests.
+
+| Request | Current instructions | History observed |
+| --- | --- | --- |
+| Alpha, start | `JUNIPER-41` | Alpha’s task |
+| Beta, first turn | `JUNIPER-41` | Beta’s first task |
+| Beta, follow-up | `COBALT-82` | Beta’s first task, its original instructions, and its reply containing `beta-private-ORCHID-73` |
+| Alpha, tool result | `JUNIPER-41` | Alpha’s own read result |
+| Beta, fresh launch | `COBALT-82` | Fresh task only, with all prior Beta markers absent |
+
+The native test confirmed that Beta retained its adapter PID, ACP session ID and Warp
+conversation ID across the follow-up. Its conversation held two user queries in order,
+each labeled with the hash of that turn’s instructions. The fresh launch received new
+session and conversation IDs. All five requests passed the sibling-history check.
+The 219 regular ACP tests passed separately. The desktop control uses a fixture prompt.
+Free-form composition, restart recovery, and live inference are outside this check.

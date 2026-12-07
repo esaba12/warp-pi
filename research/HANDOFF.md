@@ -1,9 +1,9 @@
 # Warp Pi handoff · 2026-12-06
 
-**Next task: send Beta a second prompt through its existing Pi session and Warp conversation.**
-The last verified implementation is `74f1e58` on the fork’s `master` branch. Beta currently
-starts a new adapter and conversation for its second task. Alpha already keeps its instructions
-pinned across a tool call while Beta picks up updated instructions.
+**Same-session follow-ups passed the local headless check.** After a successful Pi turn,
+the active conversation offers **Run Pi follow-up**. Warp sends the next fixture prompt
+through the same adapter and ACP session. The original launch control starts a fresh
+conversation. Closing the pane releases its adapter.
 
 ## Verify without taking over a tab
 
@@ -17,11 +17,10 @@ CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 \
   .note/runtime-probe/node_modules/node/bin/node research/scripts/pi-acp-context.cjs
 ```
 
-The last run observed `JUNIPER-41` in both initial requests, `COBALT-82` in Beta’s new
-task, and `JUNIPER-41` again in Alpha’s tool-result request. The conversation labels
-matched and all four requests passed the sibling-history check. The regular ACP suite
-passed 219 tests, the opt-in headless test passed separately, and targeted Clippy passed.
-[Full results and prerequisites](experiments/2026-12-06-pi-project-context.md)
+The five-request run observed Beta’s prior private reply and the updated instructions
+in the same session. Alpha kept its original instructions through a tool call. Starting
+Beta fresh produced an empty history before its first prompt. All 219 regular ACP tests
+also passed. [Same-session results and prerequisites](experiments/2026-12-06-pi-project-context.md#same-session-follow-up)
 
 ## What already works
 
@@ -35,17 +34,14 @@ passed 219 tests, the opt-in headless test passed separately, and targeted Clipp
 Native **Allow once**, **Deny**, and **Cancel turn** also passed in the macOS desktop app.
 [Native approval acceptance run](experiments/2026-12-06-native-pi-approval.md)
 
-## Next local experiment
+## Current experiment boundaries
 
-1. Trace the lifetime in `start_in_directory` and `run`. Today the runner closes the
-   connection after the prompt returns, and the completion callback unbinds the conversation.
-   Keep the adapter, ACP session ID, and native conversation ID available for Beta’s follow-up.
-2. Extend the headless fixture. Give Beta a private value on turn one, change the shared
-   instructions while Alpha is waiting, and send Beta a second prompt. Verify the same
-   session and conversation IDs, Beta’s own earlier value, and the new revision label.
-   Alpha’s in-flight turn should retain its original label and receive none of Beta’s history.
-3. Keep the existing fresh-launch isolation case. It checks that creating a new conversation
-   starts with fresh history. Record the follow-up result separately. [Native test](../app/src/ai/agent_sdk/driver/harness/acp/attended_tests.rs) · [Provider request checks](scripts/pi-acp-context.cjs)
+The fixture sends an explicit follow-up after a completed turn. It checks the adapter
+PID, ACP session ID, Warp conversation ID, displayed user queries, and the actual
+provider messages. The next open lifecycle question is recovery after the adapter exits.
+The headless run uses two in-memory windows and a loopback provider.
+[Native test](../app/src/ai/agent_sdk/driver/harness/acp/attended_tests.rs) ·
+[Provider request checks](scripts/pi-acp-context.cjs)
 
 The attended entry point gets its working directory from the visible terminal, binds its
 AI controller to a new conversation, and opens the conversation view. It starts the
