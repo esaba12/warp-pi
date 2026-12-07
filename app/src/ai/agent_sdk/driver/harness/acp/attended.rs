@@ -48,6 +48,7 @@ mod handoff;
 const PROMPT: &str = "Write the fixture marker in this directory.";
 
 struct TurnPrompt {
+    brief: Option<handoff::Brief>,
     display: String,
     text: String,
 }
@@ -56,6 +57,7 @@ impl TurnPrompt {
     fn pin(task: &str, source: Option<&Path>) -> Result<Self> {
         let Some(path) = source else {
             return Ok(Self {
+                brief: None,
                 display: task.into(),
                 text: task.into(),
             });
@@ -69,7 +71,7 @@ impl TurnPrompt {
         let hash = format!("{:x}", Sha256::digest(instructions.as_bytes()));
         let display = format!("{task}\n\nProject context {}", &hash[..12]);
         let text = format!("{display}\n{instructions}");
-        Ok(Self { display, text })
+        Ok(Self { display, text, brief: None })
     }
 }
 
@@ -104,6 +106,7 @@ struct Pending {
 }
 
 struct Source {
+    brief: handoff::Brief,
     id: AIConversationId,
     cwd: PathBuf,
     goal: String,
@@ -113,6 +116,7 @@ struct Source {
 pub(crate) struct Pane {
     source: Option<Source>,
     queued_handoff: Option<TurnPrompt>,
+    opening_brief: Option<handoff::Brief>,
     adapter: PathBuf,
     instructions_path: Option<PathBuf>,
     conversation: Option<AIConversationId>,
@@ -145,6 +149,7 @@ impl Pane {
             adapter,
             source: None,
             queued_handoff: None,
+            opening_brief: None,
             instructions_path: std::env::var_os("WARP_PI_PROJECT_INSTRUCTIONS").map(PathBuf::from),
             conversation: None,
             idle_session: None,
@@ -334,6 +339,7 @@ fn request_handoff(view: &mut TerminalView, id: AIConversationId, ctx: &mut View
 fn activate_handoff(view: &mut TerminalView, id: AIConversationId, ctx: &mut ViewContext<TerminalView>) {
     let pane = view.attended_pi.as_mut().unwrap();
     if let Some(source) = &mut pane.source && source.id != id && pane.conversation == Some(id) {
+        source.brief = pane.opening_brief.take().expect("handoff snapshot");
         let previous = source.id;
         source.id = id;
         if view.active_conversation_id(ctx) == Some(previous) {
@@ -366,7 +372,7 @@ fn start_turn(
     start_pinned_turn(view, launch, prompt, ctx);
 }
 
-fn start_pinned_turn(view: &mut TerminalView, launch: Launch, prompt: TurnPrompt, ctx: &mut ViewContext<TerminalView>) {
+fn start_pinned_turn(view: &mut TerminalView, launch: Launch, mut prompt: TurnPrompt, ctx: &mut ViewContext<TerminalView>) {
     let Some(pane) = &view.attended_pi else {
         return;
     };
@@ -404,8 +410,9 @@ fn start_pinned_turn(view: &mut TerminalView, launch: Launch, prompt: TurnPrompt
     pane.cancelling = false;
     pane.status = "Starting Pi".into();
     let is_handoff = matches!(launch, Launch::Handoff(_));
+    pane.opening_brief = prompt.brief.take();
     if let Launch::New(cwd) = &launch {
-        pane.source = Some(Source { id: conversation, cwd: cwd.clone(), goal: prompt.display.split("\n\nProject context ").next().unwrap_or(&prompt.display).to_owned(), model: None });
+        pane.source = Some(Source { brief: Default::default(), id: conversation, cwd: cwd.clone(), goal: prompt.display.split("\n\nProject context ").next().unwrap_or(&prompt.display).to_owned(), model: None });
     }
     if !is_handoff {
     view.enter_agent_view_for_conversation(
@@ -483,6 +490,7 @@ fn start_pinned_turn(view: &mut TerminalView, launch: Launch, prompt: TurnPrompt
                 let pane = view.attended_pi.as_mut().unwrap();
                 let turn = pane.turn.take();
                 pane.cancel = None;
+                pane.opening_brief = None;
                 pane.idle_session = idle.filter(|session| pane.source.as_ref().is_some_and(|s| s.id == session.conversation));
                 let result = result.map(|(reason, session)| {
                     if matches!(reason, StopReason::EndTurn) {

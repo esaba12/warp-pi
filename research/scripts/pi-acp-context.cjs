@@ -31,7 +31,8 @@ async function main() {
     assert.ok(call <= (label === "beta" ? 9 : 2), "unexpected extra model request");
     const parts = [];
     for await (const part of req) parts.push(part);
-    const { messages } = JSON.parse(Buffer.concat(parts).toString());
+    const { messages, model } = JSON.parse(Buffer.concat(parts).toString());
+    assert.equal(model, "offline-test");
     const body = JSON.stringify(messages);
     const expected = label === "beta" && call >= 2 ? second : first;
     const task = label === "alpha" ? "alpha-private-task"
@@ -73,7 +74,8 @@ async function main() {
         }
         const bytes = Buffer.byteLength(body);
         assert.ok(bytes < longRequestBytes / 2, "handoff did not reduce model input");
-        console.log("Full message bytes, same-session vs handoff:", longRequestBytes, bytes);
+        console.log("Message bytes (same-session, handoff):", longRequestBytes, bytes,
+          "estimated tokens (4 bytes/token):", Math.ceil(longRequestBytes / 4), Math.ceil(bytes / 4));
       }
       if (call === 7) assert.ok(user.includes("streaming-checkpoint"));
       if (call === 8) assert.ok(user.includes("Inspect the workspace"));

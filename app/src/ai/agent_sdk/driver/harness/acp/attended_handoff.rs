@@ -2,7 +2,10 @@ use std::fmt::Write as _;
 
 use warp_multi_agent_api::message::Message;
 
-use super::*;
+use std::collections::VecDeque;
+
+use anyhow::Result;
+use super::{Pane, Source, TurnPrompt};
 use crate::ai::agent::conversation::AIConversation;
 use crate::ai::agent::conversation_yaml::{write_tool_call_args, write_tool_call_result_content};
 use crate::ai::agent::task::helper::ToolExt as _;
@@ -16,6 +19,14 @@ fn excerpt(text: &str, limit: usize) -> String {
     }
 }
 
+#[derive(Clone, Default)]
+pub(super) struct Brief {
+    notes: VecDeque<String>,
+    latest_request: String,
+    outstanding: Vec<String>,
+    unresolved: Option<String>,
+}
+
 pub(super) fn snapshot(source: &Source, history: &AIConversation, pane: &Pane) -> Result<TurnPrompt> {
     let messages = history.all_linearized_messages();
     let cutoff = messages.last().map_or("before first message", |m| m.id.as_str());
@@ -23,7 +34,7 @@ pub(super) fn snapshot(source: &Source, history: &AIConversation, pane: &Pane) -
         "Continue the task from Warp conversation {} at {}.\nGoal: {}",
         source.id, cutoff, excerpt(&source.goal, 600)
     );
-    let mut notes = VecDeque::new();
+    let mut brief = source.brief.clone();
     for message in messages {
         let line = match message.message.as_ref() {
             Some(Message::AgentOutput(output)) => format!("Progress: {}", excerpt(&output.text, 320)),
@@ -42,28 +53,33 @@ pub(super) fn snapshot(source: &Source, history: &AIConversation, pane: &Pane) -
             }
             _ => continue,
         };
-        if notes.len() == 6 { notes.pop_front(); }
-        notes.push_back(line);
+        if brief.notes.len() == 6 { brief.notes.pop_front(); }
+        brief.notes.push_back(line);
     }
     if let Some(latest) = history.latest_user_query()
         && !latest.starts_with("Continue the task from Warp conversation ")
     {
-        writeln!(text).unwrap();
-        write!(text, "Latest request: {}", excerpt(&latest, 500)).unwrap();
+        brief.latest_request = excerpt(&latest, 500);
     }
-    for note in notes { write!(text, "\n{note}").unwrap(); }
+    if !brief.latest_request.is_empty() {
+        write!(text, "\nLatest request: {}", brief.latest_request).unwrap();
+    }
+    for note in &brief.notes { write!(text, "\n{note}").unwrap(); }
     if let Some(todos) = history.active_todo_list() {
-        for todo in todos.pending_items().iter().take(4) {
-            write!(text, "\nOutstanding: {}", excerpt(&todo.title, 160)).unwrap();
-        }
+        brief.outstanding = todos.pending_items().iter().take(4).map(|todo| excerpt(&todo.title, 160)).collect();
     }
+    for item in &brief.outstanding { write!(text, "\nOutstanding: {item}").unwrap(); }
     if let Some(error) = history.status_error_message() {
-        write!(text, "\nSource error: {}", excerpt(&error, 360)).unwrap();
+        brief.unresolved = Some(excerpt(&error, 360));
     }
-    if pane.conversation.is_some() || history.status_error().is_some() {
+    if let Some(error) = &brief.unresolved {
+        write!(text, "\nPrior error: {error}").unwrap();
+    }
+    if pane.conversation.is_some() || brief.unresolved.is_some() {
         text.push_str("\nInspect the workspace for any unconfirmed tool effects before continuing.");
     }
     let mut prompt = TurnPrompt::pin(&text, pane.instructions_path.as_deref())?;
+    prompt.brief = Some(brief);
     prompt.display.clone_from(&prompt.text);
     Ok(prompt)
 }
