@@ -401,3 +401,258 @@ fn shared_context_reaches_independent_pi_conversations() {
         assert_eq!(queries(&app, a), [alpha_query]);
     });
 }
+
+#[test]
+#[ignore = "run via research/scripts/pi-acp-restart.cjs with the pinned local Pi packages"]
+fn attended_pi_restores_across_processes() {
+    use std::collections::BTreeMap;
+    use std::sync::mpsc;
+
+    use ::persistence::model::{AgentConversation, AgentConversationRecord};
+    use serde::Serialize;
+    use warp_features::FeatureFlag;
+    use warp_multi_agent_api::{Task, message::Message};
+    use warpui::SingletonEntity;
+
+    use crate::GlobalResourceHandlesProvider;
+    use crate::ai::restored_conversations::RestoredAgentConversations;
+    use crate::persistence::ModelEvent;
+    use crate::terminal::view::ConversationRestorationInNewPaneType;
+
+    #[derive(Deserialize, Serialize)]
+    struct Snapshot {
+        conversation_data: String,
+        tasks: Vec<Task>,
+    }
+
+    #[derive(Deserialize, Serialize)]
+    struct Restart {
+        source: AIConversationId,
+        destination: AIConversationId,
+        pi_session: String,
+        interrupted: AIConversationId,
+        history: BTreeMap<String, Snapshot>,
+    }
+
+    async fn wait_for<T>(
+        app: &mut App,
+        view: &ViewHandle<TerminalView>,
+        message: &str,
+        mut observe: impl FnMut(&TerminalView, &AppContext) -> Option<T>,
+    ) -> T {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            if let Some(value) = view.read(app, &mut observe) {
+                return value;
+            }
+            assert!(Instant::now() < deadline, "{message}");
+            async_io::Timer::after(Duration::from_millis(20)).await;
+        }
+    }
+
+    async fn finish(
+        app: &mut App,
+        view: &ViewHandle<TerminalView>,
+    ) -> (AIConversationId, String) {
+        wait_for(app, view, "Pi did not finish the turn", |view, ctx| {
+            let pane = view.attended_pi.as_ref().unwrap();
+            if pane.conversation.is_some() {
+                return None;
+            }
+            assert_eq!(pane.status, "Pi · EndTurn");
+            let session = pane.idle_session.as_ref().unwrap();
+            assert_eq!(view.active_conversation_id(ctx), Some(session.conversation));
+            Some((session.conversation, session.id.clone()))
+        })
+        .await
+    }
+
+    fn type_prompt(app: &mut App, terminal: &ViewHandle<TerminalView>, task: &str) {
+        let input = terminal.read(app, |view, _| view.input().clone());
+        input.update(app, |input, ctx| {
+            input.user_replace_editor_text(task, ctx);
+            input.input_enter(ctx);
+        });
+    }
+
+    fn assert_history(app: &App, id: AIConversationId, prompts: &[&str], replies: &[&str]) {
+        app.read(|ctx| {
+            let history = BlocklistAIHistoryModel::as_ref(ctx);
+            let conversation = history.conversation(&id).unwrap();
+            let queries = conversation
+                .root_task_exchanges()
+                .flat_map(|exchange| exchange.input.iter())
+                .filter_map(|input| match input {
+                    AIAgentInput::UserQuery { query, .. } => Some(query.as_str()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(queries.len(), prompts.len(), "{queries:?}");
+            for (query, prompt) in queries.iter().zip(prompts) {
+                assert!(query.starts_with(prompt), "{query}");
+            }
+
+            let messages = conversation.all_linearized_messages();
+            for reply in replies {
+                let matches = messages
+                    .iter()
+                    .filter(|message| {
+                        matches!(&message.message, Some(Message::AgentOutput(output)) if output.text == *reply)
+                    })
+                    .count();
+                assert_eq!(matches, 1, "expected one copy of {reply}");
+            }
+        });
+    }
+
+    App::test((), |mut app| async move {
+        let _agent_view = FeatureFlag::AgentView.override_enabled(true);
+        initialize_app_for_terminal_view(&mut app);
+        let root = PathBuf::from(std::env::var_os("WARP_PI_PROJECT_INSTRUCTIONS").unwrap());
+        let root = root.parent().unwrap();
+        let snapshot_file = root.join("restart-history.json");
+        let phase = std::env::var("WARP_PI_RESTART_PHASE").unwrap();
+        let alpha = add_window_with_terminal(&mut app, None);
+        let beta = add_window_with_terminal(&mut app, None);
+
+        if phase == "seed" {
+            let (sender, receiver) = mpsc::sync_channel(256);
+            app.update(|ctx| {
+                GlobalResourceHandlesProvider::handle(ctx).update(ctx, |handles, _| {
+                    handles.set_model_event_sender_for_test(sender)
+                });
+            });
+            alpha.update(&mut app, |view, ctx| compose(view, root.join("alpha"), ctx));
+            type_prompt(&mut app, &alpha, "alpha-private-original");
+            let (source, source_session) = finish(&mut app, &alpha).await;
+            alpha.update(&mut app, |view, ctx| {
+                handle_action(view, &Action::Handoff(source), ctx)
+            });
+            let (destination, pi_session) = finish(&mut app, &alpha).await;
+            assert_ne!(destination, source);
+            assert_ne!(pi_session, source_session);
+
+            beta.update(&mut app, |view, ctx| compose(view, root.join("beta"), ctx));
+            type_prompt(&mut app, &beta, "beta-private-interrupted");
+            let interrupted = wait_for(&mut app, &beta, "write result was not held", |view, _| {
+                let pending = view.attended_pi.as_ref()?.pending.front()?;
+                assert!(pending.description.contains("Fixture write completed"));
+                Some(pending.key.conversation)
+            })
+            .await;
+            assert_eq!(
+                std::fs::read_to_string(root.join("beta/beta-private-marker.txt")).unwrap(),
+                "beta-private-effect"
+            );
+            let mut history = BTreeMap::new();
+            for event in receiver.try_iter() {
+                if let ModelEvent::UpdateMultiAgentConversation {
+                    conversation_id,
+                    updated_tasks,
+                    conversation_data,
+                } = event
+                {
+                    history.insert(
+                        conversation_id,
+                        Snapshot {
+                            tasks: updated_tasks,
+                            conversation_data: serde_json::to_string(&conversation_data).unwrap(),
+                        },
+                    );
+                }
+            }
+            assert_eq!(history.len(), 3);
+            std::fs::write(
+                snapshot_file,
+                serde_json::to_vec(&Restart {
+                    source,
+                    destination,
+                    pi_session,
+                    interrupted,
+                    history,
+                })
+                .unwrap(),
+            )
+            .unwrap();
+            // Simulate process loss before Warp or the adapter can settle the active write.
+            std::process::exit(73);
+        }
+
+        assert_eq!(phase, "restore");
+        let restart: Restart = serde_json::from_slice(&std::fs::read(snapshot_file).unwrap()).unwrap();
+        let persisted = restart
+            .history
+            .into_iter()
+            .map(|(conversation_id, snapshot)| AgentConversation {
+                conversation: AgentConversationRecord {
+                    id: 0,
+                    conversation_id,
+                    conversation_data: snapshot.conversation_data,
+                    last_modified_at: chrono::Utc::now().naive_utc(),
+                    summary: None,
+                },
+                tasks: snapshot.tasks,
+            })
+            .collect();
+        let mut restored = RestoredAgentConversations::new_seeded(persisted);
+        alpha.update(&mut app, |view, ctx| {
+            view.restore_startup_conversations_for_test(
+                ConversationRestorationInNewPaneType::Startup {
+                    conversations: vec1::Vec1::try_from_vec(
+                        restored.take_conversations(&[restart.source, restart.destination]),
+                    )
+                    .unwrap(),
+                    active_conversation_id: Some(restart.destination),
+                },
+                ctx,
+            );
+        });
+        beta.update(&mut app, |view, ctx| {
+            view.restore_startup_conversations_for_test(
+                ConversationRestorationInNewPaneType::Startup {
+                    conversations: vec1::Vec1::new(
+                        restored.take_conversation(&restart.interrupted).unwrap(),
+                    ),
+                    active_conversation_id: Some(restart.interrupted),
+                },
+                ctx,
+            );
+        });
+        assert_eq!(alpha.read(&app, |view, ctx| view.active_conversation_id(ctx)), Some(restart.destination));
+        assert_eq!(beta.read(&app, |view, ctx| view.active_conversation_id(ctx)), Some(restart.interrupted));
+        assert_history(
+            &app,
+            restart.destination,
+            &["Continue the task from Warp conversation"],
+            &["alpha-destination-reply"],
+        );
+        beta.read(&app, |view, _| {
+            let pane = view.attended_pi.as_ref().unwrap();
+            assert!(pane.status.contains("tool outcome is unknown"), "{}", pane.status);
+            assert!(pane.pending.is_empty());
+        });
+        type_prompt(&mut app, &beta, "beta-private-unsafe-retry");
+        assert_history(&app, restart.interrupted, &["beta-private-interrupted"], &[]);
+
+        type_prompt(&mut app, &alpha, "alpha-private-after-restart");
+        assert_eq!(
+            finish(&mut app, &alpha).await,
+            (restart.destination, restart.pi_session)
+        );
+        assert_history(
+            &app,
+            restart.destination,
+            &[
+                "Continue the task from Warp conversation",
+                "alpha-private-after-restart",
+            ],
+            &["alpha-destination-reply", "alpha-restored-reply"],
+        );
+        assert_history(&app, restart.interrupted, &["beta-private-interrupted"], &[]);
+        alpha.update(&mut app, |view, ctx| {
+            handle_action(view, &Action::OpenSource(restart.source), ctx)
+        });
+        assert_eq!(alpha.read(&app, |view, ctx| view.active_conversation_id(ctx)), Some(restart.source));
+        assert_history(&app, restart.source, &["alpha-private-original"], &["alpha-source-reply"]);
+    });
+}

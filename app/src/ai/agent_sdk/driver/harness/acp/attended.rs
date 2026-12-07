@@ -349,6 +349,7 @@ pub(crate) fn restore(
                     pane.status = "Pi session restored".into();
                     pane.resume_session = Some(record.session);
                 }
+                persistence::TurnState::Stopped => { pane.status = "Pi turn stopped".into(); }
                 persistence::TurnState::Interrupted => {
                     pane.status = INTERRUPTED_STATUS.into();
                     record.source.brief.mark_interrupted();
@@ -1115,10 +1116,11 @@ async fn run_turn(
     })?;
     let events = mapper.finish_events();
     apply(foreground, conversation, &mut mapper, events).await?;
-    if matches!(result.stop_reason, StopReason::EndTurn) {
-        saved.turn_state = persistence::TurnState::Completed;
-        saved.save(state_dir)?;
-    }
+    saved.turn_state = match result.stop_reason {
+        StopReason::EndTurn => persistence::TurnState::Completed,
+        StopReason::Cancelled | StopReason::MaxTokens | StopReason::MaxTurnRequests | StopReason::Refusal | StopReason::Unknown => persistence::TurnState::Stopped,
+    };
+    saved.save(state_dir)?;
     Ok(result.stop_reason)
 }
 

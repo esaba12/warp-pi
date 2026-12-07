@@ -19,6 +19,7 @@ pub(super) struct Session {
 #[derive(Clone, Copy, Deserialize, Serialize)]
 pub(super) enum TurnState {
     Interrupted,
+    Stopped,
     Completed,
 }
 
@@ -74,5 +75,5 @@ pub(super) fn state_dir() -> PathBuf {
     std::env::var_os("WARP_PI_STATE_DIR")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
-        .unwrap_or_else(|| warp_core::paths::state_dir().join("attended-pi-v1"))
+        .unwrap_or_else(|| warp_core::paths::secure_state_dir().unwrap_or_else(warp_core::paths::state_dir).join("attended-pi-v1"))
 }

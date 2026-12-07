@@ -131,7 +131,7 @@ async function main() {
     const child = spawn("cargo", ["test", "--offline", "-p", "warp", "--lib", "--features", "gui",
       test, "--", "--exact", "--ignored"], {
       cwd: path.resolve(__dirname, "../.."), stdio: "inherit",
-      env: { ...process.env, WARP_PI_FIXTURE_ADAPTER: adapter, WARP_PI_PROJECT_INSTRUCTIONS: source },
+      env: { ...process.env, WARP_PI_FIXTURE_ADAPTER: adapter, WARP_PI_STATE_DIR: path.join(root, "state"), WARP_PI_PROJECT_INSTRUCTIONS: source },
     });
     const [exitCode] = await once(child, "close");
     assert.deepEqual(errors, []);
