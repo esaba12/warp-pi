@@ -37,7 +37,7 @@ Working product defaults: [decision 002](decisions/002-workspace-contract.md).
 | 4 (Pi fixture passed) | Attended adapter approval | Approval-required action remains pending until the correct user's decision | Explicit policy changes in experimental integration |
 | 5 | Two visible agent panes | Independent identity/stream/cancel; shared context revision shown | Native launch + tested adapter |
 | 6 | Subscription routing smoke | Chosen official auth route, bounded task, provider-side usage evidence, no API fallback | Deliberately configured account and route |
-| 7 | Context handoff | Receiving agent gets instructions, task, and evidence; no repeated edit | Canonical context manifest + adapter injection |
+| 7 | Per-pane Handoff button | From idle or mid-turn, one compact prompt starts a fresh session in the cleared pane. Required facts survive, input shrinks on a long fixture, and no tool or prompt repeats. | [Button behavior and acceptance](14-build-plan.md#handoff-button-behavior-and-acceptance) |
 | 8 | Cross-provider child | Same registry as manual agents, parent relation, bounded permissions and cancellation | Supervisor contract |
 | 9 | Crash/restart | Restored identity/context; ambiguous tool outcome shown rather than retried | Persistence integration |
 

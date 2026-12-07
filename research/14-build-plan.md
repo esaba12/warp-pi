@@ -43,9 +43,11 @@ and a new revision in Beta while Alpha retained the original. [Context acceptanc
 6. **Build two native panes with real independent agents.** Reuse pane/conversation code.
    Add explicit model selection, lifecycle controls and context inspector. Pass: cancellation
    and input reach only the intended agent; applied context revisions are visible.
-7. **Add handoff and supported model switching.** Same-runtime switch and cross-runtime
-   handoff are distinct operations. Pass: task/evidence survive, and any reconstructed or
-   summarized context is inspectable.
+7. **Add a Handoff button to each agent pane.** One click builds a compact continuation
+   prompt, clears the active view, and starts a new conversation and runtime session in
+   the same pane. Keep its working directory, model, and billing route. The button is
+   available while idle, streaming, awaiting approval, or interrupted. A cross-runtime
+   handoff and a model switch remain separate controls.
 8. **Add read-only delegated children.** User-created and agent-created runs use the same
    registry. Pass: parent/child identity, bounds, usage source and cancellation are correct.
 9. **Complete persistence and editing isolation.** Test partial runs and conflicting edits
@@ -59,6 +61,25 @@ Do not estimate a release date until the first three tasks resolve compatibility
 unknowns. Later implementation tasks should use narrow tests/checks from AGENTS.md. These
 are sequenced outcomes, not permission to enable unattended approval behavior or change
 provider billing silently.
+
+## Handoff button behavior and acceptance
+
+- Capture the source conversation and a cutoff when the user clicks. Stop an active turn,
+  expire pending approvals, and record the last confirmed tool outcomes. If a tool may
+  already have acted, include what the next agent should inspect before taking action.
+- Build a bounded first prompt from the goal, current instructions and revision, decisions,
+  progress, outstanding work, and relevant file or commit references. Link back to the
+  source for long logs and prior messages. Keep the exact generated prompt inspectable.
+- Open the fresh session and submit that prompt once. Switch the pane to the new conversation
+  after submission is accepted, preserving the source transcript for reference. If setup
+  fails, keep the source visible. Deduplicate repeated clicks and handle an uncertain
+  delivery by checking the destination before retrying.
+- Verify headlessly from each state. Check new session and conversation IDs, exactly one
+  opening prompt, continued access to the source, and isolation from the sibling pane.
+  For a long fixture conversation, compare first-request input tokens with a same-session
+  follow-up using the same model and instructions. Check the actual provider payload for
+  the required facts and absence of the bulk transcript. Record input estimates separately
+  if the fixture provider supplies no token usage.
 
 ## Decisions still open
 
