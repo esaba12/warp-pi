@@ -1,9 +1,9 @@
-# Warp Pi handoff · 2026-12-06
+# Warp Pi handoff · 2026-12-07
 
-**Handoff is available in the opt-in attended Pi pane.** Click it while idle, streaming,
-waiting for approval, or interrupted. Warp captures a compact prompt, stops any current
-turn, and opens a fresh Pi session and Warp conversation in the same pane. The exact
-opening prompt is visible in the destination. The source remains in conversation history.
+**Click New Pi task in each attended pane, type in Warp’s native composer, and press
+Enter.** Once Pi finishes, type a follow-up in the same composer. Handoff opens a fresh
+Pi session and Warp conversation in the same pane. Type `continue` there to resume
+the task. **Open source** reopens the preceding conversation for inspection.
 
 ## Verify without taking over a tab
 
@@ -17,12 +17,30 @@ CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 \
   .note/runtime-probe/node_modules/node/bin/node research/scripts/pi-acp-context.cjs
 ```
 
-The eleven-request run covers four handoffs, a failed launch, duplicate clicks,
+The twelve-request run covers composer submissions in two panes, a typed follow-up in the
+handoff destination, reopening the source, four handoffs, a failed launch, duplicate clicks,
 same-session follow-ups, idle recovery, an interrupted write, and fresh-launch isolation.
 On a long fixture, the first handoff reduced the serialized provider messages from
 63,277 bytes to 3,703 bytes while preserving the goal, earlier private evidence,
 current instructions, and unknown write outcome.
 [Headless handoff results](experiments/2026-12-06-pi-project-context.md#compact-handoff)
+
+## Desktop composer acceptance · December 7
+
+In a separate signed-out macOS OSS test window, two split panes used independent Pi
+fixture directories and one loopback provider. The provider saw exactly five requests.
+
+| Action | Observed result |
+| --- | --- |
+| Type distinct tasks in Alpha and Beta | Each provider route received its own task once. Alpha displayed its reply while Beta displayed a streaming checkpoint. |
+| Click Handoff while Beta is streaming | Beta’s provider received a fresh opening query containing its source conversation ID, original task and streaming checkpoint. |
+| Type `continue` in the destination | The third Beta request contained two user messages. The destination displayed `continue` followed by `beta reply 3`. |
+| Click Open source | The original Beta task and its streaming checkpoint reappeared. |
+| Type a follow-up in Alpha | Alpha displayed its second reply alongside the reopened Beta source. |
+
+The headless check also asserted the Warp conversation ID, Pi session ID and adapter
+process ID before and after the destination follow-up. The desktop check covered typed
+text and Enter during the lifetime of the test window. Full Warp restart recovery is pending.
 
 ## What already works
 
@@ -44,7 +62,7 @@ and restoring the interrupted conversation remains a separate persistence experi
 
 The button runs in the attended Pi debug fixture. It uses bounded excerpts from Warp
 history and needs no additional inference call. Actual billed usage and cross-runtime
-handoffs remain open. The next UI check is button discovery and layout in the desktop pane.
+handoffs remain open. The desktop run exercised both Handoff and Open source in a split pane.
 [Handoff behavior and acceptance](14-build-plan.md#handoff-button-behavior-and-acceptance) ·
 [Native test](../app/src/ai/agent_sdk/driver/harness/acp/attended_tests.rs) ·
 [Provider request checks](scripts/pi-acp-context.cjs)
