@@ -23,7 +23,7 @@ directly to the same launch path used by the desktop control. It reads the displ
 from the conversation model. The endpoint independently checks Pi’s actual HTTP requests.
 The fixture cleans up when the test finishes.
 
-Alpha’s first model request waits until Beta submits its second task. Alpha then reads
+Alpha’s first model request waits while Beta exercises the follow-up path. Alpha then reads
 a file in its own temporary home, triggering a second model request after the context
 change. Each request must contain its expected task, revision label, and instructions.
 The endpoint rejects sibling markers and checks the revision on the current user message.
@@ -49,7 +49,7 @@ test pane. The extended check below retains this case.
 
 ## Same-session follow-up
 
-Run the command above. After Beta’s first turn completes, the test replaces the
+The original follow-up check used five requests. After Beta’s first turn completes, the test replaces the
 instructions and sends a follow-up to the same Warp conversation. The first reply
 contains a private value that the follow-up prompt does not repeat. On macOS arm64,
 the provider observed the following five requests.
@@ -68,3 +68,23 @@ each labeled with the hash of that turn’s instructions. The fresh launch recei
 session and conversation IDs. All five requests passed the sibling-history check.
 The 219 regular ACP tests passed separately. The desktop control uses a fixture prompt.
 Free-form composition, restart recovery, and live inference are outside this check.
+
+## Idle adapter recovery
+
+The headless command now exercises recovery while Warp and both test windows stay open.
+After Beta completes two turns, the test kills its adapter, waits for the process to exit,
+and moves its transcript aside. A follow-up reports a restore error, leaves both displayed
+queries intact, and makes no provider request. The test puts the transcript back and
+submits another follow-up. Warp loads the previous ACP session in its original directory,
+checks the replayed user messages against the ordered digest of the completed prompts, and
+sends the new prompt. A load failure keeps the old session reference available for retry.
+
+On macOS arm64 the loopback endpoint received six requests. Beta’s recovered request
+contained its first private reply and its second reply, with `COBALT-82` on the new
+prompt. Its adapter PID changed while both the ACP session ID and Warp conversation ID
+stayed the same. Warp showed exactly three user queries after recovery. Alpha’s tool
+result still carried `JUNIPER-41`, and Beta’s subsequent fresh launch excluded the
+earlier transcript. All 219 regular ACP tests passed separately.
+
+Warp retains the session reference in memory. Restarting Warp or losing the adapter
+during an active tool call requires separate recovery tests.

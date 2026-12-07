@@ -1,8 +1,9 @@
 # Warp Pi handoff · 2026-12-06
 
-**Same-session follow-ups passed the local headless check.** After a successful Pi turn,
+**Pi recovered after its idle adapter exited in the local headless check.** After a successful turn,
 the active conversation offers **Run Pi follow-up**. Warp sends the next fixture prompt
-through the same adapter and ACP session. The original launch control starts a fresh
+through the same ACP session. If the adapter has exited, Warp starts a replacement in the
+original working directory and checks the replayed user prompts before sending the follow-up. The original launch control starts a fresh
 conversation. Closing the pane releases its adapter.
 
 ## Verify without taking over a tab
@@ -17,10 +18,11 @@ CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 \
   .note/runtime-probe/node_modules/node/bin/node research/scripts/pi-acp-context.cjs
 ```
 
-The five-request run observed Beta’s prior private reply and the updated instructions
-in the same session. Alpha kept its original instructions through a tool call. Starting
-Beta fresh produced an empty history before its first prompt. All 219 regular ACP tests
-also passed. [Same-session results and prerequisites](experiments/2026-12-06-pi-project-context.md#same-session-follow-up)
+The six-request run confirmed that Beta retained its prior replies across an adapter
+restart. Removing its transcript first caused the follow-up to stop before submission.
+After the file was restored, the next attempt kept Beta’s session and conversation IDs
+under a new PID. Alpha kept its original instructions through its tool call, and a fresh
+Beta launch started clean. [Recovery results](experiments/2026-12-06-pi-project-context.md#idle-adapter-recovery)
 
 ## What already works
 
@@ -38,7 +40,9 @@ Native **Allow once**, **Deny**, and **Cancel turn** also passed in the macOS de
 
 The fixture sends an explicit follow-up after a completed turn. It checks the adapter
 PID, ACP session ID, Warp conversation ID, displayed user queries, and the actual
-provider messages. The next open lifecycle question is recovery after the adapter exits.
+provider messages. Recovery currently covers an adapter exit between completed turns while Warp stays open.
+The next headless experiment is an adapter exit during a turn. Check that Warp marks
+the interrupted turn and surfaces an uncertain tool outcome without resubmitting the prompt.
 The headless run uses two in-memory windows and a loopback provider.
 [Native test](../app/src/ai/agent_sdk/driver/harness/acp/attended_tests.rs) ·
 [Provider request checks](scripts/pi-acp-context.cjs)
