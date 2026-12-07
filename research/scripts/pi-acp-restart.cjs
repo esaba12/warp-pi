@@ -43,21 +43,28 @@ async function main() {
     } else if (phase === "restore" && label === "alpha" && call === 3) {
       assert.equal(users.length, 2);
       assert.ok(users[0].includes(opening));
-      assert.ok(users[1].includes("alpha-private-after-restart"));
+      assert.ok(users[1].includes("continue"));
       const replies = messages.filter(message => message.role === "assistant")
         .map(message => JSON.stringify(message.content));
       assert.equal(replies.filter(reply => reply.includes("alpha-destination-reply")).length, 1);
+    } else if (label === "beta" && phase === "seed" && call === 1) {
+      assert.equal(users.length, 1);
+      assert.ok(users[0].includes("beta-private-original"));
+    } else if (label === "beta" && phase === "restore" && call === 3) {
+      assert.equal(users.length, 2);
+      assert.ok(users[0].includes("beta-private-original") && users[1].includes("continue"));
+      assert.ok(!body.includes("beta-private-interrupted"));
     } else {
       assert.equal(phase, "seed", "restoring the interrupted pane invoked the provider");
       assert.equal(label, "beta");
-      assert.equal(call, 1, "the write turn was replayed");
+      assert.equal(call, 2, "the write turn was replayed");
       assert.equal(users.length, 1);
       assert.ok(users[0].includes("beta-private-interrupted"));
     }
 
     console.log(phase, label, "request", call);
     res.writeHead(200, { "Content-Type": "text/event-stream" });
-    if (label === "beta") {
+    if (label === "beta" && phase === "seed" && call === 2) {
       const tool = { index: 0, id: "beta-private-write", type: "function",
         function: { name: "write", arguments: JSON.stringify({
           path: "beta-private-marker.txt", content: "beta-private-effect",
@@ -67,7 +74,10 @@ async function main() {
           finish_reason: null }] }) + "\n\n");
       chunk(res, "", "tool_calls");
     } else {
-      chunk(res, ["alpha-source-reply", "alpha-destination-reply", "alpha-restored-reply"][call - 1]);
+      const reply = label === "alpha"
+        ? ["alpha-source-reply", "alpha-destination-reply", "alpha-restored-reply"][call - 1]
+        : (phase === "seed" ? "beta-original-reply" : "beta-restored-reply");
+      chunk(res, reply);
       chunk(res, "", "stop");
     }
     res.end("data: [DONE]\n\n");
@@ -116,10 +126,10 @@ async function main() {
       const [exitCode] = await once(child, "close");
       assert.deepEqual(errors, []);
       assert.equal(exitCode, stage === "seed" ? interruptedExit : 0, "Warp restart phase failed: " + stage);
-      assert.deepEqual(counts, stage === "seed" ? { alpha: 2, beta: 1 } : { alpha: 3, beta: 1 });
+      assert.deepEqual(counts, stage === "seed" ? { alpha: 2, beta: 2 } : { alpha: 3, beta: 3 });
       assert.equal(await fs.readFile(path.join(root, "beta", "write-count.txt"), "utf8"), "write\n");
     }
-    console.log("PASS: same Warp and Pi IDs after restart, one restored follow-up, handoff source reopened, interrupted write ran once");
+    console.log("PASS: same Warp and Pi IDs after restart, one follow-up per restored session, handoff source reopened, interrupted write ran once");
   } finally {
     server.closeAllConnections();
     server.close();

@@ -431,6 +431,7 @@ fn attended_pi_restores_across_processes() {
         source: AIConversationId,
         destination: AIConversationId,
         pi_session: String,
+        sibling: (AIConversationId, String),
         interrupted: AIConversationId,
         history: BTreeMap<String, Snapshot>,
     }
@@ -516,6 +517,8 @@ fn attended_pi_restores_across_processes() {
         let alpha = add_window_with_terminal(&mut app, None);
         let beta = add_window_with_terminal(&mut app, None);
 
+        let interrupted_view = add_window_with_terminal(&mut app, None);
+
         if phase == "seed" {
             let (sender, receiver) = mpsc::sync_channel(256);
             app.update(|ctx| {
@@ -534,8 +537,11 @@ fn attended_pi_restores_across_processes() {
             assert_ne!(pi_session, source_session);
 
             beta.update(&mut app, |view, ctx| compose(view, root.join("beta"), ctx));
-            type_prompt(&mut app, &beta, "beta-private-interrupted");
-            let interrupted = wait_for(&mut app, &beta, "write result was not held", |view, _| {
+            type_prompt(&mut app, &beta, "beta-private-original");
+            let sibling = finish(&mut app, &beta).await;
+            interrupted_view.update(&mut app, |view, ctx| compose(view, root.join("beta"), ctx));
+            type_prompt(&mut app, &interrupted_view, "beta-private-interrupted");
+            let interrupted = wait_for(&mut app, &interrupted_view, "write result was not held", |view, _| {
                 let pending = view.attended_pi.as_ref()?.pending.front()?;
                 assert!(pending.description.contains("Fixture write completed"));
                 Some(pending.key.conversation)
@@ -562,13 +568,14 @@ fn attended_pi_restores_across_processes() {
                     );
                 }
             }
-            assert_eq!(history.len(), 3);
+            assert_eq!(history.len(), 4);
             std::fs::write(
                 snapshot_file,
                 serde_json::to_vec(&Restart {
                     source,
                     destination,
                     pi_session,
+                    sibling,
                     interrupted,
                     history,
                 })
@@ -612,6 +619,17 @@ fn attended_pi_restores_across_processes() {
             view.restore_conversations_on_view_creation(
                 ConversationRestorationInNewPaneType::Startup {
                     conversations: vec1::Vec1::new(
+                        restored.take_conversation(&restart.sibling.0).unwrap(),
+                    ),
+                    active_conversation_id: Some(restart.sibling.0),
+                },
+                ctx,
+            );
+        });
+        interrupted_view.update(&mut app, |view, ctx| {
+            view.restore_conversations_on_view_creation(
+                ConversationRestorationInNewPaneType::Startup {
+                    conversations: vec1::Vec1::new(
                         restored.take_conversation(&restart.interrupted).unwrap(),
                     ),
                     active_conversation_id: Some(restart.interrupted),
@@ -620,22 +638,22 @@ fn attended_pi_restores_across_processes() {
             );
         });
         assert_eq!(alpha.read(&app, |view, ctx| view.active_conversation_id(ctx)), Some(restart.destination));
-        assert_eq!(beta.read(&app, |view, ctx| view.active_conversation_id(ctx)), Some(restart.interrupted));
+        assert_eq!(interrupted_view.read(&app, |view, ctx| view.active_conversation_id(ctx)), Some(restart.interrupted));
         assert_history(
             &app,
             restart.destination,
             &["Continue the task from Warp conversation"],
             &["alpha-destination-reply"],
         );
-        beta.read(&app, |view, _| {
+        interrupted_view.read(&app, |view, _| {
             let pane = view.attended_pi.as_ref().unwrap();
             assert!(pane.status.contains("tool outcome is unknown"), "{}", pane.status);
             assert!(pane.pending.is_empty());
         });
-        type_prompt(&mut app, &beta, "beta-private-unsafe-retry");
+        type_prompt(&mut app, &interrupted_view, "beta-private-unsafe-retry");
         assert_history(&app, restart.interrupted, &["beta-private-interrupted"], &[]);
 
-        type_prompt(&mut app, &alpha, "alpha-private-after-restart");
+        type_prompt(&mut app, &alpha, "continue");
         assert_eq!(
             finish(&mut app, &alpha).await,
             (restart.destination, restart.pi_session)
@@ -645,11 +663,14 @@ fn attended_pi_restores_across_processes() {
             restart.destination,
             &[
                 "Continue the task from Warp conversation",
-                "alpha-private-after-restart",
+                "continue",
             ],
             &["alpha-destination-reply", "alpha-restored-reply"],
         );
         assert_history(&app, restart.interrupted, &["beta-private-interrupted"], &[]);
+        type_prompt(&mut app, &beta, "continue");
+        assert_eq!(finish(&mut app, &beta).await, restart.sibling);
+        assert_history(&app, restart.sibling.0, &["beta-private-original", "continue"], &["beta-original-reply", "beta-restored-reply"]);
         alpha.update(&mut app, |view, ctx| {
             handle_action(view, &Action::OpenSource(restart.source), ctx)
         });
