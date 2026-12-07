@@ -409,6 +409,7 @@ fn attended_pi_restores_across_processes() {
     use std::sync::mpsc;
 
     use ::persistence::model::{AgentConversation, AgentConversationRecord};
+    use prost::Message as _;
     use serde::Serialize;
     use warp_features::FeatureFlag;
     use warp_multi_agent_api::{Task, message::Message};
@@ -422,7 +423,7 @@ fn attended_pi_restores_across_processes() {
     #[derive(Deserialize, Serialize)]
     struct Snapshot {
         conversation_data: String,
-        tasks: Vec<Task>,
+        tasks: Vec<Vec<u8>>,
     }
 
     #[derive(Deserialize, Serialize)]
@@ -555,7 +556,7 @@ fn attended_pi_restores_across_processes() {
                     history.insert(
                         conversation_id,
                         Snapshot {
-                            tasks: updated_tasks,
+                            tasks: updated_tasks.iter().map(Task::encode_to_vec).collect(),
                             conversation_data: serde_json::to_string(&conversation_data).unwrap(),
                         },
                     );
@@ -591,7 +592,7 @@ fn attended_pi_restores_across_processes() {
                     last_modified_at: chrono::Utc::now().naive_utc(),
                     summary: None,
                 },
-                tasks: snapshot.tasks,
+                tasks: snapshot.tasks.iter().map(|bytes| Task::decode(bytes.as_slice()).unwrap()).collect(),
             })
             .collect();
         let mut restored = RestoredAgentConversations::new_seeded(persisted);
