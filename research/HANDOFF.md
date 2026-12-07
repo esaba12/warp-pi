@@ -1,10 +1,9 @@
 # Warp Pi handoff · 2026-12-06
 
-**Pi recovered after its idle adapter exited in the local headless check.** After a successful turn,
-the active conversation offers **Run Pi follow-up**. Warp sends the next fixture prompt
-through the same ACP session. If the adapter has exited, Warp starts a replacement in the
-original working directory and checks the replayed user prompts before sending the follow-up. The original launch control starts a fresh
-conversation. Closing the pane releases its adapter.
+**The headless Pi check now covers an adapter exit during a write.** Beta changed a
+temporary file before the adapter exited. Warp recorded an interrupted turn with an
+unknown tool outcome, and the fixture observed exactly one write. Alpha finished its
+original turn. Idle adapter recovery and fresh-session isolation still pass.
 
 ## Verify without taking over a tab
 
@@ -18,11 +17,10 @@ CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 \
   .note/runtime-probe/node_modules/node/bin/node research/scripts/pi-acp-context.cjs
 ```
 
-The six-request run confirmed that Beta retained its prior replies across an adapter
-restart. Removing its transcript first caused the follow-up to stop before submission.
-After the file was restored, the next attempt kept Beta’s session and conversation IDs
-under a new PID. Alpha kept its original instructions through its tool call, and a fresh
-Beta launch started clean. [Recovery results](experiments/2026-12-06-pi-project-context.md#idle-adapter-recovery)
+The seven-request run covers same-session follow-ups, idle recovery with a missing and
+then restored transcript, interruption during a write, and a fresh Beta launch. The
+interruption check reads the error from both the pane and its native conversation.
+[Interruption experiment](experiments/2026-12-06-pi-project-context.md#interruption-during-a-write)
 
 ## What already works
 
@@ -38,12 +36,15 @@ Native **Allow once**, **Deny**, and **Cancel turn** also passed in the macOS de
 
 ## Current experiment boundaries
 
-The fixture sends an explicit follow-up after a completed turn. It checks the adapter
-PID, ACP session ID, Warp conversation ID, displayed user queries, and the actual
-provider messages. Recovery currently covers an adapter exit between completed turns while Warp stays open.
-The next headless experiment is an adapter exit during a turn. Check that Warp marks
-the interrupted turn and surfaces an uncertain tool outcome without resubmitting the prompt.
-The headless run uses two in-memory windows and a loopback provider.
+Warp can reconnect to a session between completed turns while the pane stays open.
+After an in-flight interruption, its history records the uncertainty. Restarting Warp
+and restoring the interrupted conversation remains a separate persistence experiment.
+
+The planned **Handoff** button will be available at any point. It will build a compact
+continuation prompt and open a fresh session in the same pane. The source will remain
+accessible, including any unconfirmed tool outcomes. The plan includes a headless
+token comparison on a long conversation.
+[Handoff behavior and acceptance](14-build-plan.md#handoff-button-behavior-and-acceptance) ·
 [Native test](../app/src/ai/agent_sdk/driver/harness/acp/attended_tests.rs) ·
 [Provider request checks](scripts/pi-acp-context.cjs)
 

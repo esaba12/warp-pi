@@ -17,12 +17,13 @@ Status: macOS desktop attended Pi write approval passed with a synthetic provide
 | Native Pi conversations | Both writes waited. Cancel and a late click left Alpha absent. Allow once wrote exactly `beta`. A separate Deny ended the turn with its marker absent. | macOS arm64 debug build, single-turn local fixture. [Native acceptance run](experiments/2026-12-06-native-pi-approval.md) |
 | Shared Pi project instructions | Two real adapters received the same first revision. A fresh Beta task received the update while Alpha retained the original revision across a tool call. Native display queries matched. | Headless Warp test views and a loopback HTTP endpoint. [Context acceptance run](experiments/2026-12-06-pi-project-context.md) |
 | Idle Pi adapter exit | After two completed turns, Beta recovered with a new adapter PID, the same session and conversation, and both prior replies. A missing transcript stopped submission. | Warp stayed open. [Headless recovery experiment](experiments/2026-12-06-pi-project-context.md#idle-adapter-recovery) |
+| In-flight Pi adapter exit | Warp recorded an unknown tool outcome in Beta’s conversation after a write, rejected a stale approval, and the fixture counted one execution. Alpha finished independently. | Local macOS headless fixture. [Interruption experiment](experiments/2026-12-06-pi-project-context.md#interruption-during-a-write) |
 | Terminal panes | Both marker commands ran. Clean relaunch restored two terminal models with one block each | Full Warp process recovery remains open |
 | Source trace | Found native server routing, Pi/ACP integration, pane/session primitives | Source evidence, not executed behavior |
 | Official auth docs | Subscription routes and constraints recorded in R15 | No account/plan eligibility or billing verified |
 
 Concurrent Pi turns used a loopback fixture. See the [two-agent cancellation experiment](experiments/2026-12-06-pi-cancellation.md).
-Live provider inference, subscription authentication, Warp process recovery, and interruption during a tool call remain untested. The proposed dashboard remains unimplemented.
+Live provider inference, subscription authentication, and full Warp process recovery remain untested. The proposed dashboard remains unimplemented.
 
 Full commands, configuration isolation, and limitations: [E00](experiments/2026-12-06-runtime-preflight.md).
 Working product defaults: [decision 002](decisions/002-workspace-contract.md).

@@ -71,7 +71,7 @@ Free-form composition, restart recovery, and live inference are outside this che
 
 ## Idle adapter recovery
 
-The headless command now exercises recovery while Warp and both test windows stay open.
+The six-request recovery experiment ran while Warp and both test windows stayed open.
 After Beta completes two turns, the test kills its adapter, waits for the process to exit,
 and moves its transcript aside. A follow-up reports a restore error, leaves both displayed
 queries intact, and makes no provider request. The test puts the transcript back and
@@ -88,3 +88,21 @@ earlier transcript. All 219 regular ACP tests passed separately.
 
 Warp retains the session reference in memory. Restarting Warp or losing the adapter
 during an active tool call requires separate recovery tests.
+
+## Interruption during a write
+
+The headless command also holds Alpha’s first response while Beta asks Pi to write
+`beta-private-marker.txt` in Beta’s temporary directory. A Beta-only Pi extension records
+one line after the write and holds the result at a confirmation prompt. The test waits
+for that prompt, reads the changed file, then terminates Beta’s active adapter. This
+places the interruption after the local side effect and before Warp receives its result.
+
+On macOS arm64, Warp’s pane status and native conversation error both identified the
+unconfirmed tool outcome. The stale approval could no longer be answered. Attempting a
+follow-up on the interrupted session added no query or model request. An explicit fresh
+launch started with clean history, and Alpha’s outstanding tool turn completed with its
+original instructions. There were seven model requests and one recorded write. All 219
+regular ACP tests passed separately.
+
+The file and execution count are independent fixture evidence. At runtime Warp only knows
+that the adapter stopped reporting before it confirmed the tool result.
