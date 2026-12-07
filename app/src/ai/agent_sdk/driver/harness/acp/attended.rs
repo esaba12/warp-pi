@@ -36,8 +36,11 @@ use super::protocol::{
 use super::turn_driver::stream_finished_for;
 use crate::ai::agent::CancellationReason;
 use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
-use crate::ai::blocklist::{ExternalHarnessCancel, ExternalHarnessTurn};
+use crate::ai::blocklist::{BlocklistAIHistoryModel, ExternalHarnessCancel, ExternalHarnessTurn};
 use crate::terminal::view::{TerminalAction, TerminalView};
+
+#[path = "attended_handoff.rs"]
+mod handoff;
 
 const PROMPT: &str = "Write the fixture marker in this directory.";
 
@@ -86,6 +89,7 @@ pub enum Decision {
 pub enum Action {
     Start,
     FollowUp(AIConversationId),
+    Handoff(AIConversationId),
     Answer(RequestKey, Decision),
 }
 
@@ -96,7 +100,15 @@ struct Pending {
     answer: oneshot::Sender<Decision>,
 }
 
+struct Source {
+    id: AIConversationId,
+    cwd: PathBuf,
+    goal: String,
+}
+
 pub(crate) struct Pane {
+    source: Option<Source>,
+    queued_handoff: Option<TurnPrompt>,
     adapter: PathBuf,
     instructions_path: Option<PathBuf>,
     conversation: Option<AIConversationId>,
@@ -106,7 +118,7 @@ pub(crate) struct Pane {
     pending: VecDeque<Pending>,
     cancelling: bool,
     status: String,
-    buttons: [MouseStateHandle; 3],
+    buttons: [MouseStateHandle; 4],
     task: Option<BackgroundTask>,
 }
 
@@ -127,6 +139,8 @@ impl Pane {
     fn new(adapter: PathBuf) -> Self {
         Self {
             adapter,
+            source: None,
+            queued_handoff: None,
             instructions_path: std::env::var_os("WARP_PI_PROJECT_INSTRUCTIONS").map(PathBuf::from),
             conversation: None,
             idle_session: None,
@@ -220,6 +234,13 @@ impl Pane {
             }
             &self.status
         };
+        if let Some(source) = &self.source
+            && view.active_conversation_id(app) == Some(source.id)
+            && self.conversation.is_none_or(|running| running == source.id)
+            && self.queued_handoff.is_none()
+        {
+            row.add_child(button("Handoff", 3, Action::Handoff(source.id)));
+        }
         if !label.is_empty() {
             column.add_child(
                 Text::new(
@@ -251,6 +272,7 @@ pub(crate) fn handle_action(
             }
         }
         Action::FollowUp(id) => start_turn(view, Launch::FollowUp(*id), fixture_task(view), ctx),
+        Action::Handoff(id) => request_handoff(view, *id, ctx),
         Action::Answer(key, decision) => {
             if view.active_conversation_id(ctx) != Some(key.conversation) {
                 return;
@@ -277,7 +299,47 @@ fn fixture_task(view: &TerminalView) -> &'static str {
     }
 }
 
+fn request_handoff(view: &mut TerminalView, id: AIConversationId, ctx: &mut ViewContext<TerminalView>) {
+    if view.active_conversation_id(ctx) != Some(id) { return; }
+    let Some(pane) = view.attended_pi.as_mut() else { return };
+    let Some(source) = pane.source.as_ref().filter(|s| s.id == id) else { return };
+    if pane.queued_handoff.is_some() || pane.conversation.is_some_and(|running| running != id) { return; }
+    let Some(history) = BlocklistAIHistoryModel::as_ref(ctx).conversation(&id) else { return };
+    let prompt = match handoff::snapshot(source, history, pane) {
+        Ok(prompt) => prompt,
+        Err(error) => {
+            pane.status = format!("Pi · {error:#}");
+            ctx.notify();
+            return;
+        }
+    };
+    if let Some(cancel) = &pane.cancel {
+        pane.queued_handoff = Some(prompt);
+        pane.cancelling = true;
+        // Pending handlers stay blocked until the adapter receives session/cancel.
+        for pending in pane.pending.drain(..) { let _ = pending.answer.send(Decision::Cancel); }
+        let _ = cancel.try_send(ExternalHarnessCancel);
+        pane.status = "Stopping Pi for handoff".into();
+        ctx.notify();
+    } else {
+        let cwd = source.cwd.clone();
+        start_pinned_turn(view, Launch::Handoff(cwd), prompt, ctx);
+    }
+}
+
+fn activate_handoff(view: &mut TerminalView, id: AIConversationId, ctx: &mut ViewContext<TerminalView>) {
+    let pane = view.attended_pi.as_mut().unwrap();
+    if let Some(source) = &mut pane.source && source.id != id && pane.conversation == Some(id) {
+        let previous = source.id;
+        source.id = id;
+        if view.active_conversation_id(ctx) == Some(previous) {
+            view.enter_agent_view_for_conversation(None, AgentViewEntryOrigin::ConversationSelector, id, ctx);
+        }
+    }
+}
+
 enum Launch {
+    Handoff(PathBuf),
     New(PathBuf),
     FollowUp(AIConversationId),
 }
@@ -288,6 +350,19 @@ fn start_turn(
     task: &str,
     ctx: &mut ViewContext<TerminalView>,
 ) {
+    let Some(pane) = &view.attended_pi else { return };
+    let prompt = match TurnPrompt::pin(task, pane.instructions_path.as_deref()) {
+        Ok(prompt) => prompt,
+        Err(error) => {
+            view.attended_pi.as_mut().unwrap().status = format!("Pi · {error:#}");
+            ctx.notify();
+            return;
+        }
+    };
+    start_pinned_turn(view, launch, prompt, ctx);
+}
+
+fn start_pinned_turn(view: &mut TerminalView, launch: Launch, prompt: TurnPrompt, ctx: &mut ViewContext<TerminalView>) {
     let Some(pane) = &view.attended_pi else {
         return;
     };
@@ -301,7 +376,7 @@ fn start_turn(
         return;
     }
     let existing = match &launch {
-        Launch::New(_) => None,
+        Launch::New(_) | Launch::Handoff(_) => None,
         Launch::FollowUp(id) => {
             if view.active_conversation_id(ctx) != Some(*id)
                 || pane.idle_session.as_ref().map(|s| s.conversation) != Some(*id)
@@ -312,14 +387,6 @@ fn start_turn(
         }
     };
     let adapter = pane.adapter.clone();
-    let prompt = match TurnPrompt::pin(task, pane.instructions_path.as_deref()) {
-        Ok(prompt) => prompt,
-        Err(error) => {
-            view.attended_pi.as_mut().unwrap().status = format!("Pi · {error:#}");
-            ctx.notify();
-            return;
-        }
-    };
     let escape = view
         .active_session_shell_type(ctx)
         .map(ShellFamily::from)
@@ -332,13 +399,19 @@ fn start_turn(
     pane.conversation = Some(conversation);
     pane.cancelling = false;
     pane.status = "Starting Pi".into();
+    let is_handoff = matches!(launch, Launch::Handoff(_));
+    if let Launch::New(cwd) = &launch {
+        pane.source = Some(Source { id: conversation, cwd: cwd.clone(), goal: prompt.display.clone() });
+    }
+    if !is_handoff {
     view.enter_agent_view_for_conversation(
         None,
         AgentViewEntryOrigin::ConversationSelector,
         conversation,
         ctx,
     );
-    if view.active_conversation_id(ctx) != Some(conversation) {
+    }
+    if !is_handoff && view.active_conversation_id(ctx) != Some(conversation) {
         view.ai_controller().update(ctx, |controller, ctx| {
             controller.unbind_native_prompt_conversation(ctx)
         });
@@ -350,7 +423,7 @@ fn start_turn(
     }
     let (cancel, cancels) = async_channel::unbounded();
     let pane = view.attended_pi.as_mut().unwrap();
-    let mut idle = pane.idle_session.take().filter(|_| existing.is_some());
+    let mut idle = pane.idle_session.take().filter(|_| existing.is_some() || is_handoff);
     pane.cancel = Some(cancel.clone());
     view.ai_controller().update(ctx, |controller, _| {
         controller.set_external_harness_cancel_sink(cancel)
@@ -360,7 +433,7 @@ fn start_turn(
     let task = background.clone().spawn(async move {
         let result = async {
             let mut session = match launch {
-                Launch::New(cwd) => {
+                Launch::New(cwd) | Launch::Handoff(cwd) => {
                     open_session(
                         adapter,
                         &cwd,
@@ -391,7 +464,7 @@ fn start_turn(
                     }
                 }
             };
-            drop(idle.take());
+            if !is_handoff { drop(idle.take()); }
             session
                 .user_history
                 .update(Sha256::digest(prompt.text.trim().as_bytes()));
@@ -405,7 +478,7 @@ fn start_turn(
                 let pane = view.attended_pi.as_mut().unwrap();
                 let turn = pane.turn.take();
                 pane.cancel = None;
-                pane.idle_session = idle;
+                pane.idle_session = idle.filter(|session| pane.source.as_ref().is_some_and(|s| s.id == session.conversation));
                 let result = result.map(|(reason, session)| {
                     if matches!(reason, StopReason::EndTurn) {
                         pane.idle_session = Some(session);
@@ -449,6 +522,14 @@ fn start_turn(
                     }
                     controller.unbind_native_prompt_conversation(ctx);
                 });
+                let pane = view.attended_pi.as_mut().unwrap();
+                if let Some(prompt) = pane.queued_handoff.take()
+                    && let Some(source) = &pane.source
+                    && view.active_conversation_id(ctx) == Some(conversation)
+                {
+                    let cwd = source.cwd.clone();
+                    start_pinned_turn(view, Launch::Handoff(cwd), prompt, ctx);
+                }
                 ctx.notify();
             })
             .await;
@@ -609,6 +690,9 @@ async fn run_turn(
         vec![TurnEvent::Actions(opening)],
     )
     .await?;
+    if cancels.try_recv().is_ok() {
+        return Ok(StopReason::Cancelled);
+    }
     let mut response = connection
         .send_request::<_, PromptResponse>(
             protocol::METHOD_SESSION_PROMPT,
@@ -618,6 +702,7 @@ async fn run_turn(
             },
         )
         .await?;
+    foreground.spawn(move |view, ctx| activate_handoff(view, conversation, ctx)).await?;
     let update = |note: super::connection::InboundNotification,
                   mapper: &mut AcpTurnMapper|
      -> Result<Vec<TurnEvent>> {

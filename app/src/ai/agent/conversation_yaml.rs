@@ -278,7 +278,7 @@ fn write_block_scalar_with_indent(out: &mut String, text: &str, indent: usize) {
 }
 
 /// Writes key arguments from structured tool calls into the YAML content.
-fn write_tool_call_args(out: &mut String, tool: &Tool) {
+pub(in crate::ai) fn write_tool_call_args(out: &mut String, tool: &Tool) {
     match tool {
         Tool::RunShellCommand(cmd) => {
             out.push_str("command: |\n");
@@ -530,7 +530,7 @@ fn write_tool_call_args(out: &mut String, tool: &Tool) {
 }
 
 /// Writes content from structured tool call results.
-fn write_tool_call_result_content(out: &mut String, result: &ToolCallResultType) {
+pub(in crate::ai) fn write_tool_call_result_content(out: &mut String, result: &ToolCallResultType) {
     match result {
         ToolCallResultType::RunAgentsResult(r) => match &r.outcome {
             Some(api::run_agents_result::Outcome::Launched(launched)) => {
