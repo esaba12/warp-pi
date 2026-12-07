@@ -66,8 +66,8 @@ The native test confirmed that Beta retained its adapter PID, ACP session ID and
 conversation ID across the follow-up. Its conversation held two user queries in order,
 each labeled with the hash of that turn’s instructions. The fresh launch received new
 session and conversation IDs. All five requests passed the sibling-history check.
-The 219 regular ACP tests passed separately. The desktop control uses a fixture prompt.
-Free-form composition, restart recovery, and live inference are outside this check.
+The 219 regular ACP tests passed separately. This run used a fixed prompt. The subsequent desktop run exercised free-form
+composition in both panes. [Desktop observations](../HANDOFF.md#desktop-composer-acceptance--december-7)
 
 ## Idle adapter recovery
 
@@ -86,8 +86,8 @@ stayed the same. Warp showed exactly three user queries after recovery. Alpha’
 result still carried `JUNIPER-41`, and Beta’s subsequent fresh launch excluded the
 earlier transcript. All 219 regular ACP tests passed separately.
 
-Warp retains the session reference in memory. Restarting Warp or losing the adapter
-during an active tool call requires separate recovery tests.
+This run kept the session reference in memory. The later restart check exercised
+persisted Pi bindings across two Warp processes. [Restart results](../HANDOFF.md#restart-recovery)
 
 ## Interruption during a write
 

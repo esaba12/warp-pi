@@ -28,10 +28,10 @@ an explicit handoff, while model changes within one runtime may preserve its ses
 
 ## Repository
 
-- Fork: https://github.com/esaba12/warp-pi
-- Upstream: https://github.com/warpdotdev/warp
+- Push completed work to `origin/master` in [esaba12/warp-pi-desktop](https://github.com/esaba12/warp-pi-desktop).
+- Use `fork` for upstream pull requests from [esaba12/warp-pi](https://github.com/esaba12/warp-pi).
+- Track Warp through `upstream` at [warpdotdev/warp](https://github.com/warpdotdev/warp).
 - Local folder: `/Users/ethansaba/code/warp-pi`
-- `origin` points to the fork; `upstream` points to Warp.
 - Initial upstream revision: `46ce2b203bfefa4fb11b05abffcca2dc1d22f07f`.
 
 Upstream README content, engineering instructions, and license files are retained. See
@@ -51,6 +51,7 @@ Claude Code/Codex integration as part of runtime selection, not after it.
 The unchanged macOS OSS bundle built with the pinned compiler, Metal toolchain, and all
 seven verified LFS objects. Two terminal panes ran separate commands and restored a
 command block each after a clean restart. Codex and Claude initialized independently of
-Warp. Pi ACP created a session with a local fixture model. Live provider routing and
-agent recovery remain open. See the [execution report](research/experiments/2026-12-06-runtime-preflight.md)
+Warp. Pi ACP created a session with a local fixture model. The attended Pi fixture now supports typed input, compact handoff and
+session restoration. Live provider routing remains open. [Desktop and headless results](research/HANDOFF.md)
+ See the [execution report](research/experiments/2026-12-06-runtime-preflight.md)
 and [workspace defaults](research/decisions/002-workspace-contract.md).

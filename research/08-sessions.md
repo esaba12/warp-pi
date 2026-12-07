@@ -1,7 +1,6 @@
 # R08 — Sessions and crash recovery
 
-Status: source inspection only; no crash test or live harness resume performed.
-Date: 2026-12-06. Baseline: upstream `46ce2b203bfefa4fb11b05abffcca2dc1d22f07f`.
+Upstream source inspection on 2026-12-06. Baseline: upstream `46ce2b203bfefa4fb11b05abffcca2dc1d22f07f`.
 
 ## Plain-language summary
 
@@ -57,6 +56,16 @@ carry goals, instructions, selected conversation evidence, file changes, unresol
 questions, and provenance. It should not replay tool calls or claim to transfer hidden
 reasoning, provider caches, or native execution state.
 
+## Attended Pi results · December 7
+
+With session restoration enabled, the same Warp profile and the saved Pi transcript, two
+completed panes resumed in a fresh test process. Warp verified the prior user messages
+before forwarding each follow-up. A third pane whose process exited after a write showed
+an unknown outcome, and the fixture counted one execution. Older conversations without
+a saved Pi binding retain their Warp history. The desktop relaunch restored the IDs in
+both panes. Post-relaunch typing, opening the source and the interrupted-write case
+remain to be verified on the desktop. [Restart results](HANDOFF.md#restart-recovery)
+
 ## Gaps to resolve
 
 1. What write acknowledgment and flush behavior exists at normal exit and forced crash?
@@ -81,5 +90,4 @@ reasoning, provider caches, or native execution state.
 | Claude/Codex native resume | Verify each supported native resume contract independently |
 | Claude → Codex handoff | Preserved evidence and task continuity, visibly a new native session |
 
-R08 remains in progress. No exactly-once, crash-safe continuation, or cross-harness
-resume claim has been demonstrated.
+Broader crash coverage, child restoration and cross-harness continuity remain open.

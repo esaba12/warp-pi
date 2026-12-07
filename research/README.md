@@ -1,12 +1,14 @@
 # Warp for agents — research briefing
 
-Updated 2026-12-06. First research wave: source and documentation review, plus a local
+Updated 2026-12-07. First research wave: source and documentation review, plus a local
 environment audit. Codex, Claude, and Pi ACP initialization ran without inference. The
 unchanged Warp OSS debug app restored two terminal panes after a clean restart. Pi ACP
 ran two concurrent fixture turns. Cancelling one let the other finish in three runs.
 Native write approvals subsequently passed in the desktop app. A headless check with real Pi adapters verified per-turn context revisions and sibling-history isolation. Live provider billing remains open. [Desktop approvals](experiments/2026-12-06-native-pi-approval.md) · [Headless context check](experiments/2026-12-06-pi-project-context.md)
 
-Resume at the [implementation handoff](HANDOFF.md) to pick up same-session follow-ups.
+Two attended panes accepted distinct typed tasks. After a mid-turn Handoff, Beta accepted
+`continue` in its new session and reopened the source. A desktop relaunch restored both
+panes’ Warp and Pi IDs without a provider call. [Desktop observations and restart checks](HANDOFF.md)
 
 Latest: [execution evidence](experiments/2026-12-06-runtime-preflight.md),
 [open runtime decision](decisions/001-runtime.md), and
@@ -101,7 +103,7 @@ injection, and session restoration experiments. G1 is still open.
 | R10 Isolation | Worktree primitives and missing guarantees identified | [How simultaneous edits stay separate](10-isolation.md) |
 | R11 Dashboard | Wireframe and native reuse map | [What the UI could look like](11-ux.md) |
 | R12 Delivery | Initial packaging/maintenance audit | [What shipping the fork involves](12-distribution.md) |
-| R13 Validation | Pi fixture session and two-terminal restart passed. Live agent tests remain open | [What is proven versus untested](13-validation.md) |
+| R13 Validation | Native composer, handoff and two-process Pi recovery passed with a loopback provider | [What is proven versus untested](13-validation.md) |
 | R14 Build sequence | Provisional next work | [What happens after this research](14-build-plan.md) |
 | R15 Subscriptions | Current official routes researched | [How to use Claude/ChatGPT plan allowances](15-subscription-auth.md) |
 | R16 Artifact previews | CLI visualization failure recorded; delivery contract proposed | [How visuals work outside inline chat renderers](16-artifact-previews.md) |
@@ -112,13 +114,12 @@ open until the relevant experiments and decisions satisfy its exit criteria.
 
 ## Immediate next steps
 
-1. Launch the fixture through Warp’s ACP adapter and verify session and model identity.
-2. Wire an attended approval into the native conversation view. Terminal-pane and compiled
-   bridge fixtures passed the [pane approval experiment](experiments/2026-12-06-pi-pane-approval.md).
-3. Verify context delivery and agent-session restoration through the adapter.
-4. Verify subscription routing only with an explicitly selected account and bounded task.
-5. Prove two independent agent panes with shared context versions and cancellation, then add
-   read-only delegation and later isolated editing.
+1. Finish the post-relaunch desktop check in the isolated profile. Type `continue` in each
+   restored pane, reopen the handoff source, and verify the interrupted write still has one
+   execution. [Fixture and procedure](HANDOFF.md#restart-recovery)
+2. Verify subscription routing with an explicitly selected account and bounded task.
+3. Extend the two-pane prototype with a workspace agent registry, read-only delegation
+   and, later, isolated editing. [Build plan](14-build-plan.md)
 
 Build evidence and measured storage are in [R02](02-build.md) and [E00](experiments/2026-12-06-runtime-preflight.md).
 

@@ -1,6 +1,6 @@
 # R14 — Next work after the first research pass
 
-Status: provisional research-to-build sequence; G1 remains open. Date: 2026-12-06.
+Status: provisional research-to-build sequence; G1 remains open. Updated 2026-12-07.
 
 ## In plain language
 
@@ -24,6 +24,13 @@ The macOS debug app then displayed two independent Pi write requests in native c
 Cancel, allow once, deny, and a late click passed. A subsequent headless check verified the same pinned context in two independent turns
 and a new revision in Beta while Alpha retained the original. [Context acceptance run](experiments/2026-12-06-pi-project-context.md)
 [Native acceptance run](experiments/2026-12-06-native-pi-approval.md) · [Current handoff](HANDOFF.md)
+
+Two attended Pi panes now accept free-form tasks and follow-ups. A desktop user handed off
+Beta mid-turn, continued in its new session, reopened the source and submitted another
+task in Alpha. Relaunch restored both panes with the same Warp and Pi IDs. The remaining
+desktop checks are typing in both restored panes, opening the source after relaunch and
+confirming an interrupted write executes only once. All three passed headlessly.
+[Acceptance runs and reproduction steps](HANDOFF.md)
 
 ## Ordered tasks
 

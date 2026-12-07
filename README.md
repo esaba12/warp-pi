@@ -10,17 +10,24 @@ run on [Pi](https://github.com/earendil-works/pi) through the Agent Client Proto
 Every check below uses a local fixture or a loopback provider; live provider billing has not
 been tested yet.
 
-## What works (verified December 6, 2026)
+## What works (verified through December 7, 2026)
 
 | Area | Result |
 | --- | --- |
 | Parallel agents | Two Pi agents streamed replies at the same time. Cancelling one left the other able to finish, in three consecutive runs. [Experiment](research/experiments/2026-12-06-pi-cancellation.md) |
 | Write approvals | In the native macOS app, two conversations held write requests independently. **Allow once**, **Deny**, **Cancel turn** and a stale click all behaved correctly. [Acceptance run](research/experiments/2026-12-06-native-pi-approval.md) |
 | Shared project context | Sibling agents read the same project instructions, pinned to a revision, without seeing each other's transcripts. [Context check](research/experiments/2026-12-06-pi-project-context.md) |
+| Native composer | Click **New Pi task** in each pane, type a task and press Enter. After handing off Beta mid-turn, typing `continue` reached its new session. **Open source** reopened the original Beta conversation, and Alpha accepted its own follow-up. [Desktop observations](research/HANDOFF.md#desktop-composer-acceptance--december-7) |
 | Compact handoff | Works from idle, streaming, waiting-on-approval and interrupted turns, with no extra model call. On a long fixture the first handoff cut the provider messages from 63,277 bytes to 3,703, keeping the goal, earlier evidence, current instructions and any unknown write outcome. [Results](research/experiments/2026-12-06-pi-project-context.md#compact-handoff) |
 | Recovery | An exited idle adapter reconnects to its saved conversation. A write interrupted mid-turn is recorded as an unknown outcome, never reported as done or failed. |
 
-## Run the headless check
+With session restoration enabled in the same profile, the macOS app reopened both panes
+with their original Warp conversation and Pi session IDs. Relaunch sent zero provider
+requests. Submitting follow-ups after relaunch, reopening the source and handling an
+interrupted write passed in the two-process headless check. Those three interactions
+still need a desktop run. [Restart results and reproduction steps](research/HANDOFF.md#restart-recovery)
+
+## Run the headless checks
 
 The check uses in-memory test windows, the real Pi adapters and a loopback provider. It
 needs no clicks, keystrokes or provider login. It expects Node 22.19.0, Pi 1.8.0 and
@@ -31,10 +38,14 @@ pi-acp 0.0.35 installed in the ignored `.note/runtime-probe` folder; see
 source ~/.cargo/env
 CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 \
   .note/runtime-probe/node_modules/node/bin/node research/scripts/pi-acp-context.cjs
+CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 \
+  .note/runtime-probe/node_modules/node/bin/node research/scripts/pi-acp-restart.cjs
 ```
 
-The eleven-request run covers four handoffs, a failed launch, duplicate clicks,
-same-session follow-ups, idle recovery, an interrupted write and fresh-launch isolation.
+The composer check recorded 12 requests across two panes, including four handoffs,
+same-session follow-ups and adapter recovery. The restart check recorded four requests
+before exit and one deliberate follow-up per completed pane after relaunch. The
+interrupted write ran once.
 
 ## Where the code is
 
@@ -45,8 +56,7 @@ same-session follow-ups, idle recovery, an interrupted write and fresh-launch is
 
 ## Not done yet
 
-Live provider billing, handoffs across runtimes (Claude Code, Codex), restoring an
-interrupted conversation after Warp restarts, delegated subagents, and the multi-agent
+Live provider billing, handoffs across runtimes (Claude Code, Codex), delegated subagents, and the multi-agent
 dashboard. See the [build plan](research/14-build-plan.md).
 
 ## Read more

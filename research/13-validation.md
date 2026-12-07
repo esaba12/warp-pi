@@ -1,6 +1,6 @@
 # R13 — Evidence ledger and next experiments
 
-Status: macOS desktop attended Pi write approval passed with a synthetic provider. Date: 2026-12-06.
+Updated 2026-12-07 with the attended Pi composer and restart results.
 
 ## What has actually been tested
 
@@ -19,12 +19,14 @@ Status: macOS desktop attended Pi write approval passed with a synthetic provide
 | Idle Pi adapter exit | After two completed turns, Beta recovered with a new adapter PID, the same session and conversation, and both prior replies. A missing transcript stopped submission. | Warp stayed open. [Headless recovery experiment](experiments/2026-12-06-pi-project-context.md#idle-adapter-recovery) |
 | In-flight Pi adapter exit | Warp recorded an unknown tool outcome in Beta’s conversation after a write, rejected a stale approval, and the fixture counted one execution. Alpha finished independently. | Local macOS headless fixture. [Interruption experiment](experiments/2026-12-06-pi-project-context.md#interruption-during-a-write) |
 | Compact Pi handoff | Idle, streaming, pending approval and interrupted handoffs each submitted one compact opening prompt. The long fixture’s message payload shrank about 94%. | Headless macOS arm64, same Pi model. [Acceptance and measurements](experiments/2026-12-06-pi-project-context.md#compact-handoff) |
-| Terminal panes | Both marker commands ran. Clean relaunch restored two terminal models with one block each | Full Warp process recovery remains open |
+| Free-form Pi composer | Two desktop panes received distinct tasks. Beta accepted `continue` after mid-turn Handoff and reopened its source. Alpha accepted its own follow-up. Five provider requests. | Isolated macOS window and loopback provider. [Desktop observations](HANDOFF.md#desktop-composer-acceptance--december-7) |
+| Warp restart with attended Pi panes | The two-process check recorded four requests before exit, two deliberate follow-ups after restart and one interrupted write execution. Desktop relaunch preserved both panes’ Warp and Pi IDs with zero new requests. | Post-relaunch typing, opening the source and the interrupted-write case still need physical desktop verification. [Restart fixture and results](HANDOFF.md#restart-recovery) |
+| Terminal panes | Both marker commands ran. Clean relaunch restored two terminal models with one block each | Terminal history only |
 | Source trace | Found native server routing, Pi/ACP integration, pane/session primitives | Source evidence, not executed behavior |
 | Official auth docs | Subscription routes and constraints recorded in R15 | No account/plan eligibility or billing verified |
 
 Concurrent Pi turns used a loopback fixture. See the [two-agent cancellation experiment](experiments/2026-12-06-pi-cancellation.md).
-Live provider inference, subscription authentication, and full Warp process recovery remain untested. The proposed dashboard remains unimplemented.
+Live provider inference and subscription billing remain unverified. The proposed dashboard remains unimplemented.
 
 Full commands, configuration isolation, and limitations: [E00](experiments/2026-12-06-runtime-preflight.md).
 Working product defaults: [decision 002](decisions/002-workspace-contract.md).
