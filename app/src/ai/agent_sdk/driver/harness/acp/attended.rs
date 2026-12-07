@@ -360,20 +360,40 @@ fn start_turn(
         let result = async {
             let mut session = match launch {
                 Launch::New(cwd) => {
-                    open_session(adapter, &cwd, conversation, escape, foreground.clone(), background, None).await?
+                    open_session(
+                        adapter,
+                        &cwd,
+                        conversation,
+                        escape,
+                        foreground.clone(),
+                        background,
+                        None,
+                    )
+                    .await?
                 }
                 Launch::FollowUp(_) => {
                     let prior = idle.as_mut().context("Pi session ended")?;
                     if prior.child.try_status()?.is_some() || prior.notifications.is_closed() {
-                        open_session(adapter, &prior.cwd, conversation, escape, foreground.clone(), background, Some(prior))
-                            .await.context("Could not restore the previous Pi session")?
+                        open_session(
+                            adapter,
+                            &prior.cwd,
+                            conversation,
+                            escape,
+                            foreground.clone(),
+                            background,
+                            Some(prior),
+                        )
+                        .await
+                        .context("Could not restore the previous Pi session")?
                     } else {
                         idle.take().expect("idle session")
                     }
                 }
             };
             drop(idle.take());
-            session.user_history.update(Sha256::digest(prompt.text.trim().as_bytes()));
+            session
+                .user_history
+                .update(Sha256::digest(prompt.text.trim().as_bytes()));
             let reason =
                 run_turn(&session, prompt, existing.is_none(), &foreground, cancels).await?;
             Ok::<_, anyhow::Error>((reason, session))
@@ -461,55 +481,69 @@ async fn open_session(
         handler,
         &background,
     );
-    let id =
-        tokio::time::timeout(super::HANDSHAKE_TIMEOUT, async {
-            let init: protocol::InitializeResponse = connection
-                .request(
-                    protocol::METHOD_INITIALIZE,
-                    json!({"protocolVersion":1,"clientCapabilities":{}}),
-                )
-                .await?;
+    let id = tokio::time::timeout(super::HANDSHAKE_TIMEOUT, async {
+        let init: protocol::InitializeResponse = connection
+            .request(
+                protocol::METHOD_INITIALIZE,
+                json!({"protocolVersion":1,"clientCapabilities":{}}),
+            )
+            .await?;
+        ensure!(
+            init.protocol_version == protocol::PROTOCOL_VERSION,
+            "unsupported Pi ACP version"
+        );
+        if let Some(prior) = prior {
             ensure!(
-                init.protocol_version == protocol::PROTOCOL_VERSION,
-                "unsupported Pi ACP version"
+                init.agent_capabilities.load_session,
+                "Pi cannot load saved sessions"
             );
-            if let Some(prior) = prior {
-                ensure!(init.agent_capabilities.load_session, "Pi cannot load saved sessions");
-                let _: Option<protocol::LoadSessionResponse> = connection.request(
+            let _: Option<protocol::LoadSessionResponse> = connection
+                .request(
                     protocol::METHOD_SESSION_LOAD,
                     protocol::LoadSessionParams {
                         session_id: prior.id.clone(),
                         cwd: cwd.display().to_string(),
                         mcp_servers: vec![],
                     },
-                ).await?;
-                // Pi can open an empty transcript at a missing session path. Check its replay
-                // before sending new work, and keep replayed actions out of Warp's history.
-                let mut replay = Sha256::new();
-                while let Ok(note) = notifications.try_recv() {
-                    if note.method == protocol::METHOD_SESSION_UPDATE
-                        && note.params["sessionId"].as_str() == Some(prior.id.as_str())
-                        && note.params.pointer("/update/sessionUpdate").and_then(Value::as_str) == Some("user_message_chunk")
-                        && let Some(text) = note.params.pointer("/update/content/text").and_then(Value::as_str)
-                    {
-                        replay.update(Sha256::digest(text.trim().as_bytes()));
-                    }
-                }
-                ensure!(replay.finalize() == prior.user_history.clone().finalize(), "saved Pi user history does not match this conversation");
-                return Ok(prior.id.clone());
-            }
-            let opened: protocol::NewSessionResponse = connection
-                .request(
-                    protocol::METHOD_SESSION_NEW,
-                    protocol::NewSessionParams {
-                        cwd: cwd.display().to_string(),
-                        mcp_servers: vec![],
-                    },
                 )
                 .await?;
-            Ok::<_, anyhow::Error>(opened.session_id)
-        })
-        .await??;
+            // Pi can open an empty transcript at a missing session path. Check its replay
+            // before sending new work, and keep replayed actions out of Warp's history.
+            let mut replay = Sha256::new();
+            while let Ok(note) = notifications.try_recv() {
+                if note.method == protocol::METHOD_SESSION_UPDATE
+                    && note.params["sessionId"].as_str() == Some(prior.id.as_str())
+                    && note
+                        .params
+                        .pointer("/update/sessionUpdate")
+                        .and_then(Value::as_str)
+                        == Some("user_message_chunk")
+                    && let Some(text) = note
+                        .params
+                        .pointer("/update/content/text")
+                        .and_then(Value::as_str)
+                {
+                    replay.update(Sha256::digest(text.trim().as_bytes()));
+                }
+            }
+            ensure!(
+                replay.finalize() == prior.user_history.clone().finalize(),
+                "saved Pi user history does not match this conversation"
+            );
+            return Ok(prior.id.clone());
+        }
+        let opened: protocol::NewSessionResponse = connection
+            .request(
+                protocol::METHOD_SESSION_NEW,
+                protocol::NewSessionParams {
+                    cwd: cwd.display().to_string(),
+                    mcp_servers: vec![],
+                },
+            )
+            .await?;
+        Ok::<_, anyhow::Error>(opened.session_id)
+    })
+    .await??;
     session.set(id.clone()).expect("single session");
     Ok(PiSession {
         child,
@@ -518,7 +552,9 @@ async fn open_session(
         connection,
         notifications,
         id,
-        task_id: prior.map(|s| s.task_id.clone()).unwrap_or_else(|| Uuid::new_v4().to_string()),
+        task_id: prior
+            .map(|s| s.task_id.clone())
+            .unwrap_or_else(|| Uuid::new_v4().to_string()),
         conversation,
     })
 }

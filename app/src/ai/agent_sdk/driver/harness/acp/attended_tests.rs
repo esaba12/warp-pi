@@ -124,11 +124,7 @@ fn shared_context_reaches_independent_pi_conversations() {
                     .as_ref()
                     .unwrap();
                 assert_eq!(view.active_conversation_id(ctx), Some(session.conversation));
-                (
-                    session.conversation,
-                    session.id.clone(),
-                    session.child.id(),
-                )
+                (session.conversation, session.id.clone(), session.child.id())
             })
         };
         let a = launch(&mut app, &alpha, "alpha", "alpha-private-task");
@@ -172,22 +168,43 @@ fn shared_context_reaches_independent_pi_conversations() {
             ]
         );
         let exit = beta.update(&mut app, |view, _| {
-            let child = &mut view.attended_pi.as_mut().unwrap().idle_session.as_mut().unwrap().child;
+            let child = &mut view
+                .attended_pi
+                .as_mut()
+                .unwrap()
+                .idle_session
+                .as_mut()
+                .unwrap()
+                .child;
             child.kill().unwrap();
             child.status()
         });
         assert!(!exit.await.unwrap().success());
         let prior_queries = queries(&app, b);
         let session_map: Value = serde_json::from_slice(
-            &std::fs::read(root.join("beta/.pi/pi-acp/session-map.json")).unwrap()
-        ).unwrap();
-        let transcript = PathBuf::from(session_map["sessions"][&first_session.1]["sessionFile"].as_str().unwrap());
+            &std::fs::read(root.join("beta/.pi/pi-acp/session-map.json")).unwrap(),
+        )
+        .unwrap();
+        let transcript = PathBuf::from(
+            session_map["sessions"][&first_session.1]["sessionFile"]
+                .as_str()
+                .unwrap(),
+        );
         let saved = root.join("saved-beta.jsonl");
         std::fs::rename(&transcript, &saved).unwrap();
         beta.update(&mut app, |view, ctx| {
-            start_turn(view, Launch::FollowUp(b), "beta-private-missing-transcript", ctx);
+            start_turn(
+                view,
+                Launch::FollowUp(b),
+                "beta-private-missing-transcript",
+                ctx,
+            );
         });
-        assert!(wait_for_turn(&mut app, &beta).await.contains("Could not restore the previous Pi session"));
+        assert!(
+            wait_for_turn(&mut app, &beta)
+                .await
+                .contains("Could not restore the previous Pi session")
+        );
         assert_eq!(queries(&app, b), prior_queries);
 
         std::fs::rename(saved, transcript).unwrap();
@@ -200,7 +217,10 @@ fn shared_context_reaches_independent_pi_conversations() {
         assert_eq!(recovered.1, first_session.1);
         assert_ne!(recovered.2, first_session.2);
         let mut expected = prior_queries;
-        expected.push(format!("beta-private-recovered\n\nProject context {}", &second_hash[..12]));
+        expected.push(format!(
+            "beta-private-recovered\n\nProject context {}",
+            &second_hash[..12]
+        ));
         assert_eq!(queries(&app, b), expected);
         finish(&mut app, &alpha).await;
         assert_eq!(queries(&app, a), [alpha_query]);
