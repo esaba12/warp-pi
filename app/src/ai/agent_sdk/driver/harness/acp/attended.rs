@@ -629,27 +629,30 @@ async fn run_turn(
         let params: SessionUpdateParams = serde_json::from_value(note.params)?;
         Ok(mapper.map_update(params.update))
     };
-    let result = async { loop {
-        tokio::select! {
-            answer = &mut response => break answer,
-            note = notifications.recv() => {
-                let events = update(note?, &mut mapper)?;
-                apply(foreground, conversation, &mut mapper, events).await?;
-            }
-            Ok(ExternalHarnessCancel) = cancels.recv() => {
-                foreground.spawn(|view, ctx| {
-                    let pane = view.attended_pi.as_mut().unwrap();
-                    pane.cancelling = true;
-                    pane.pending.clear();
-                    pane.status = "Cancelling Pi turn".into();
-                    ctx.notify();
-                }).await?;
-                connection.notify(protocol::METHOD_SESSION_CANCEL, protocol::CancelParams {session_id: id.clone()}).await?;
-                connection.cancel_pending_permission_requests(id).await;
-                break tokio::time::timeout(Duration::from_secs(15), &mut response).await?;
+    let result = async {
+        loop {
+            tokio::select! {
+                answer = &mut response => break answer,
+                note = notifications.recv() => {
+                    let events = update(note?, &mut mapper)?;
+                    apply(foreground, conversation, &mut mapper, events).await?;
+                }
+                Ok(ExternalHarnessCancel) = cancels.recv() => {
+                    foreground.spawn(|view, ctx| {
+                        let pane = view.attended_pi.as_mut().unwrap();
+                        pane.cancelling = true;
+                        pane.pending.clear();
+                        pane.status = "Cancelling Pi turn".into();
+                        ctx.notify();
+                    }).await?;
+                    connection.notify(protocol::METHOD_SESSION_CANCEL, protocol::CancelParams {session_id: id.clone()}).await?;
+                    connection.cancel_pending_permission_requests(id).await;
+                    break tokio::time::timeout(Duration::from_secs(15), &mut response).await?;
+                }
             }
         }
-    }}.await;
+    }
+    .await;
     while let Ok(note) = notifications.try_recv() {
         let events = update(note, &mut mapper)?;
         apply(foreground, conversation, &mut mapper, events).await?;
