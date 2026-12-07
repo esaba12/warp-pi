@@ -127,8 +127,8 @@ fn shared_context_reaches_independent_pi_conversations() {
         let first_hash = format!("{:x}", Sha256::digest(std::fs::read(&source).unwrap()));
         let alpha_query = format!("alpha-private-task\n\nProject context {}", &first_hash[..12]);
         let beta_query = format!("beta-private-first-task\n\nProject context {}", &first_hash[..12]);
-        assert_eq!(queries(&app, a), [alpha_query.clone()]);
-        assert_eq!(queries(&app, b), [beta_query.clone()]);
+        assert_eq!(queries(&app, a), [alpha_query.as_str()]);
+        assert_eq!(queries(&app, b), [beta_query.as_str()]);
         assert!(alpha.read(
             &app,
             |view, _| view.attended_pi.as_ref().unwrap().conversation == Some(a)
