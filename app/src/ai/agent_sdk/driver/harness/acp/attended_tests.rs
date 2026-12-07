@@ -101,11 +101,12 @@ fn shared_context_reaches_independent_pi_conversations() {
                 input.input_enter(ctx);
             });
         };
-        let launch = |app: &mut App, terminal: &ViewHandle<TerminalView>, name: &str, task: &str| {
-            terminal.update(app, |view, ctx| compose(view, root.join(name), ctx));
-            type_prompt(app, terminal, task);
-            terminal.read(app, |view, ctx| view.active_conversation_id(ctx).unwrap())
-        };
+        let launch =
+            |app: &mut App, terminal: &ViewHandle<TerminalView>, name: &str, task: &str| {
+                terminal.update(app, |view, ctx| compose(view, root.join(name), ctx));
+                type_prompt(app, terminal, task);
+                terminal.read(app, |view, ctx| view.active_conversation_id(ctx).unwrap())
+            };
         let queries = |app: &App, id| {
             app.read(|ctx| {
                 BlocklistAIHistoryModel::as_ref(ctx)
@@ -370,9 +371,20 @@ fn shared_context_reaches_independent_pi_conversations() {
         type_prompt(&mut app, &beta, "continue");
         finish(&mut app, &beta).await;
         assert_eq!(beta_session(&app), after_permission);
-        assert_eq!(queries(&app, after_permission.0)[1..], [format!("continue\n\nProject context {}", &second_hash[..12])]);
-        beta.update(&mut app, |view, ctx| handle_action(view, &Action::OpenSource(key.conversation), ctx));
-        assert_eq!(beta.read(&app, |view, ctx| view.active_conversation_id(ctx)), Some(key.conversation));
+        assert_eq!(
+            queries(&app, after_permission.0)[1..],
+            [format!(
+                "continue\n\nProject context {}",
+                &second_hash[..12]
+            )]
+        );
+        beta.update(&mut app, |view, ctx| {
+            handle_action(view, &Action::OpenSource(key.conversation), ctx)
+        });
+        assert_eq!(
+            beta.read(&app, |view, ctx| view.active_conversation_id(ctx)),
+            Some(key.conversation)
+        );
         assert_eq!(queries(&app, key.conversation), source_queries);
         let fresh = launch(&mut app, &beta, "beta", "beta-private-second-task");
         finish(&mut app, &beta).await;

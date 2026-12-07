@@ -1057,7 +1057,10 @@ pub enum Event {
     ExecuteCommand(Box<ExecuteCommandEvent>),
     ExecuteAIQuery,
     #[cfg(all(debug_assertions, unix))]
-    SubmitAttendedPi { conversation: AIConversationId, prompt: String },
+    SubmitAttendedPi {
+        conversation: AIConversationId,
+        prompt: String,
+    },
     EmacsBindingUsed,
     /// The input editor was locally edited and
     /// peers should be notified, if applicable.
@@ -13852,12 +13855,19 @@ impl Input {
     /// handled by the ongoing process corresponding to the active/long running command.
     pub(crate) fn input_enter(&mut self, ctx: &mut ViewContext<Self>) {
         #[cfg(all(debug_assertions, unix))]
-        if let Some(conversation) = self.agent_view_controller.as_ref(ctx).agent_view_state().active_conversation_id()
+        if let Some(conversation) = self
+            .agent_view_controller
+            .as_ref(ctx)
+            .agent_view_state()
+            .active_conversation_id()
             && self.attended_conversations.contains(&conversation)
         {
             let prompt = self.buffer_text(ctx);
             if !prompt.trim().is_empty() {
-                ctx.emit(Event::SubmitAttendedPi { conversation, prompt });
+                ctx.emit(Event::SubmitAttendedPi {
+                    conversation,
+                    prompt,
+                });
             }
             return;
         }

@@ -262,7 +262,10 @@ impl Pane {
             row.add_child(button("Handoff", 3, Action::Handoff(source.id)));
         }
         if let Some(id) = self.previous
-            && self.source.as_ref().is_some_and(|s| Some(s.id) == view.active_conversation_id(app))
+            && self
+                .source
+                .as_ref()
+                .is_some_and(|s| Some(s.id) == view.active_conversation_id(app))
         {
             row.add_child(button("Open source", 5, Action::OpenSource(id)));
         }
@@ -292,8 +295,17 @@ pub(crate) fn handle_action(
 ) {
     match action {
         Action::OpenSource(id) => {
-            if view.attended_pi.as_ref().is_some_and(|pane| pane.previous == Some(*id)) {
-                view.enter_agent_view_for_conversation(None, AgentViewEntryOrigin::ConversationSelector, *id, ctx);
+            if view
+                .attended_pi
+                .as_ref()
+                .is_some_and(|pane| pane.previous == Some(*id))
+            {
+                view.enter_agent_view_for_conversation(
+                    None,
+                    AgentViewEntryOrigin::ConversationSelector,
+                    *id,
+                    ctx,
+                );
             }
         }
         Action::Compose => {
@@ -323,29 +335,56 @@ pub(crate) fn handle_action(
 }
 
 fn compose(view: &mut TerminalView, cwd: PathBuf, ctx: &mut ViewContext<TerminalView>) {
-    if !view.attended_pi.as_ref().is_some_and(|p| p.conversation.is_none()) {
+    if !view
+        .attended_pi
+        .as_ref()
+        .is_some_and(|p| p.conversation.is_none())
+    {
         return;
     }
-    view.enter_agent_view_for_new_conversation(None, AgentViewEntryOrigin::ConversationSelector, ctx);
+    view.enter_agent_view_for_new_conversation(
+        None,
+        AgentViewEntryOrigin::ConversationSelector,
+        ctx,
+    );
     if let Some(id) = view.active_conversation_id(ctx) {
         view.attended_pi.as_mut().unwrap().draft = Some((id, cwd));
-        view.input().update(ctx, |input, _| { input.attended_conversations.insert(id); });
+        view.input().update(ctx, |input, _| {
+            input.attended_conversations.insert(id);
+        });
     }
 }
 
-pub(crate) fn submit(view: &mut TerminalView, id: AIConversationId, prompt: &str, ctx: &mut ViewContext<TerminalView>) {
-    if view.active_conversation_id(ctx) != Some(id) { return; }
-    let Some(pane) = &view.attended_pi else { return; };
+pub(crate) fn submit(
+    view: &mut TerminalView,
+    id: AIConversationId,
+    prompt: &str,
+    ctx: &mut ViewContext<TerminalView>,
+) {
+    if view.active_conversation_id(ctx) != Some(id) {
+        return;
+    }
+    let Some(pane) = &view.attended_pi else {
+        return;
+    };
     let launch = if let Some((_, cwd)) = pane.draft.as_ref().filter(|(draft, _)| *draft == id) {
         Launch::New(cwd.clone(), Some(id))
     } else {
         Launch::FollowUp(id)
     };
-    if pane.conversation.is_some() { return; }
+    if pane.conversation.is_some() {
+        return;
+    }
     start_turn(view, launch, prompt, ctx);
-    if view.attended_pi.as_ref().is_some_and(|pane| pane.conversation == Some(id)) {
+    if view
+        .attended_pi
+        .as_ref()
+        .is_some_and(|pane| pane.conversation == Some(id))
+    {
         view.input().update(ctx, |input, ctx| {
-            if input.buffer_text(ctx) == prompt { input.clear_buffer_and_reset_undo_stack(ctx); }
+            if input.buffer_text(ctx) == prompt {
+                input.clear_buffer_and_reset_undo_stack(ctx);
+            }
         });
     }
 }
@@ -493,9 +532,17 @@ fn start_pinned_turn(
         .unwrap_or(ShellFamily::Posix)
         .escape_char();
     let conversation = view.ai_controller().update(ctx, |controller, ctx| {
-        controller.bind_native_prompt_conversation(match &launch { Launch::New(_, draft) => *draft, _ => existing }, ctx)
+        controller.bind_native_prompt_conversation(
+            match &launch {
+                Launch::New(_, draft) => *draft,
+                _ => existing,
+            },
+            ctx,
+        )
     });
-    view.input().update(ctx, |input, _| { input.attended_conversations.insert(conversation); });
+    view.input().update(ctx, |input, _| {
+        input.attended_conversations.insert(conversation);
+    });
     let pane = view.attended_pi.as_mut().unwrap();
     pane.conversation = Some(conversation);
     pane.cancelling = false;
