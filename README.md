@@ -1,27 +1,66 @@
-# Warp Pi — Warp for agents
+# Warp Pi
 
-This fork is researching a native agent dashboard with shared project context,
-cross-provider subagents, supported Claude Code/Codex subscription access, and portable
-visual artifacts. A Photon-like textable agent is a later milestone; messaging infrastructure
-is undecided and voice calls are an optional extension.
+An experimental fork of the open-source [Warp](https://github.com/warpdotdev/warp) terminal
+that runs coding agents as native conversations. Each agent gets its own session, write
+approvals and history. A one-click **handoff** moves a conversation to a fresh session at
+any point, including mid-stream or while waiting on an approval.
 
-Resume development from the [current handoff](research/HANDOFF.md).
+**Status:** research prototype on macOS. The agent pane is an opt-in debug fixture. Agents
+run on [Pi](https://github.com/earendil-works/pi) through the Agent Client Protocol (pi-acp).
+Every check below uses a local fixture or a loopback provider; live provider billing has not
+been tested yet.
 
-Start with the [project direction](FORK.md), [research briefing](research/README.md),
-[research plan](RESEARCH_PLAN.md), and [next build steps](research/14-build-plan.md).
-The first desktop experiment runs an attended Pi turn in a native conversation.
-Warp OSS built on macOS and restored two terminal panes after a clean restart. Standalone
-Codex and Claude initialized. Two Pi ACP agents streamed local fixture replies concurrently,
-and cancelling one left the other able to finish. [Cancellation experiment](research/experiments/2026-12-06-pi-cancellation.md)
-Warp terminal panes also handled separate Pi write approvals. The compiled ACP bridge carried
-the same decisions. [Pane approval experiment](research/experiments/2026-12-06-pi-pane-approval.md)
+## What works (verified December 6, 2026)
 
-Two native conversations now hold write requests independently. The macOS debug build passed cancel, stale click, allow once, and deny against a synthetic loopback provider. A headless check also verified shared project instructions, revision pinning, and sibling transcript isolation with the real Pi adapters. [Run the context check](research/experiments/2026-12-06-pi-project-context.md)
+| Area | Result |
+| --- | --- |
+| Parallel agents | Two Pi agents streamed replies at the same time. Cancelling one left the other able to finish, in three consecutive runs. [Experiment](research/experiments/2026-12-06-pi-cancellation.md) |
+| Write approvals | In the native macOS app, two conversations held write requests independently. **Allow once**, **Deny**, **Cancel turn** and a stale click all behaved correctly. [Acceptance run](research/experiments/2026-12-06-native-pi-approval.md) |
+| Shared project context | Sibling agents read the same project instructions, pinned to a revision, without seeing each other's transcripts. [Context check](research/experiments/2026-12-06-pi-project-context.md) |
+| Compact handoff | Works from idle, streaming, waiting-on-approval and interrupted turns, with no extra model call. On a long fixture the first handoff cut the provider messages from 63,277 bytes to 3,703, keeping the goal, earlier evidence, current instructions and any unknown write outcome. [Results](research/experiments/2026-12-06-pi-project-context.md#compact-handoff) |
+| Recovery | An exited idle adapter reconnects to its saved conversation. A write interrupted mid-turn is recorded as an unknown outcome, never reported as done or failed. |
 
-Live billing remains open. See the [native acceptance run](research/experiments/2026-12-06-native-pi-approval.md)
-and [workspace decisions](research/decisions/002-workspace-contract.md).
+## Run the headless check
 
-The upstream Warp documentation follows.
+The check uses in-memory test windows, the real Pi adapters and a loopback provider. It
+needs no clicks, keystrokes or provider login. It expects Node 22.19.0, Pi 1.8.0 and
+pi-acp 0.0.35 installed in the ignored `.note/runtime-probe` folder; see
+[build notes](research/02-build.md).
+
+```sh
+source ~/.cargo/env
+CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 \
+  .note/runtime-probe/node_modules/node/bin/node research/scripts/pi-acp-context.cjs
+```
+
+The eleven-request run covers four handoffs, a failed launch, duplicate clicks,
+same-session follow-ups, idle recovery, an interrupted write and fresh-launch isolation.
+
+## Where the code is
+
+- [`attended.rs`](app/src/ai/agent_sdk/driver/harness/acp/attended.rs): the attended agent pane, its session and approval handling
+- [`attended_handoff.rs`](app/src/ai/agent_sdk/driver/harness/acp/attended_handoff.rs): builds the compact handoff prompt from bounded Warp history
+- [`attended_tests.rs`](app/src/ai/agent_sdk/driver/harness/acp/attended_tests.rs): native tests
+- [`research/scripts/`](research/scripts): headless provider-request checks
+
+## Not done yet
+
+Live provider billing, handoffs across runtimes (Claude Code, Codex), restoring an
+interrupted conversation after Warp restarts, delegated subagents, and the multi-agent
+dashboard. See the [build plan](research/14-build-plan.md).
+
+## Read more
+
+[Current handoff](research/HANDOFF.md) · [Project direction](FORK.md) ·
+[Research summary](research/README.md) · [Research plan](RESEARCH_PLAN.md) ·
+[Runtime decision](research/decisions/001-runtime.md) · [Workspace decisions](research/decisions/002-workspace-contract.md)
+
+---
+
+## Upstream Warp README
+
+Everything below is Warp's own README, unchanged. Warp's UI framework is MIT-licensed and
+the rest is AGPL v3; this fork keeps both licenses.
 
 <a href="https://www.warp.dev">
     <img width="1024" alt="Warp Agentic Development Environment product preview" src="https://github.com/user-attachments/assets/9976b2da-2edd-4604-a36c-8fd53719c6d4" />
