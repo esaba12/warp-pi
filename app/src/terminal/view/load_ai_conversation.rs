@@ -810,6 +810,14 @@ impl TerminalView {
                 log::warn!("Cannot restore agent view: conversation {conversation_id} not found");
             }
         }
+        #[cfg(all(debug_assertions, unix))]
+        if is_startup && self.attended_pi.is_some() {
+            crate::ai::agent_sdk::driver::harness::acp::attended::restore(
+                self,
+                &conversation_ids,
+                ctx,
+            );
+        }
     }
 
     /// When we fork a conversation, we copy all of the ai and terminal blocks that were part of the original conversation.
