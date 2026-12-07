@@ -57,13 +57,31 @@ while a third session is waiting to return a tool result for a write it already 
 A second Warp test process restores the panes and submits `continue` through both
 completed composers. The check compares the Warp and Pi IDs, counts the provider
 requests, reopens the original handoff source and counts executions of the interrupted
-write.
+write. The passing run observed four provider requests before the process exit, then one
+per completed pane after restart. The marker contained one write.
 
 In the isolated macOS desktop run, the baseline reopened both transcripts without their
 Pi controls. After the fix, quitting Warp and launching it again restored Alpha and Beta’s
 handoff destination with their original Warp and Pi IDs. The loopback provider stayed
 at three requests across relaunch. Both panes showed **Pi session restored**, and Beta
-showed **Open source**. The Mac locked before the remaining desktop interactions.
+showed **Open source**. The Mac locked before either physical Return keystroke submitted
+a follow-up. The post-restart source click and interrupted-write replay check are verified
+in the cross-process test and remain open on the desktop.
+
+To repeat the desktop check, run the provider with an empty temporary directory:
+
+```sh
+fixture_dir="$(mktemp -d)"
+.note/runtime-probe/node_modules/node/bin/node research/scripts/pi-acp-restart-provider.cjs "$fixture_dir"
+```
+
+Use the printed adapter path for `WARP_PI_FIXTURE_ADAPTER` and the same isolated
+`WARP_DATA_PROFILE` on each app launch. In split panes, change directories to the
+fixture’s `alpha` and `beta` subdirectories, click **New Pi task** and type distinct
+tasks. Hand off Beta at the streaming checkpoint. Quit and reopen Warp, then submit
+`continue` in each pane. The provider writes each request to `requests.jsonl`. To check
+an interrupted write, submit `Interrupt fixture write` in a Beta task and restart with
+**Fixture write completed** still pending. Check `beta/write-count.txt` after reopening.
 
 ## What already works
 
