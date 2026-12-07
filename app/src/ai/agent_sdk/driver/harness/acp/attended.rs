@@ -23,7 +23,9 @@ use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::UiComponent as _;
 use warpui::{AppContext, SingletonEntity, ViewContext, ViewSpawner};
 
-use super::connection::{AcpConnection, AgentRequestHandler, InboundRequestId, Notifications, RpcError};
+use super::connection::{
+    AcpConnection, AgentRequestHandler, InboundRequestId, Notifications, RpcError,
+};
 use super::mapping::{AcpTurnMapper, TurnEvent};
 use super::policy::{PolicyDecision, PolicyRequest};
 use super::protocol::{
@@ -208,7 +210,11 @@ impl Pane {
                 if let Some(session) = &self.idle_session
                     && view.active_conversation_id(app) == Some(session.conversation)
                 {
-                        row.add_child(button("Run Pi follow-up", 1, Action::FollowUp(session.conversation)));
+                    row.add_child(button(
+                        "Run Pi follow-up",
+                        1,
+                        Action::FollowUp(session.conversation),
+                    ));
                 }
             }
             &self.status
@@ -259,7 +265,11 @@ pub(crate) fn handle_action(
 }
 
 fn fixture_task(view: &TerminalView) -> &'static str {
-    if view.attended_pi.as_ref().is_some_and(|p| p.instructions_path.is_some()) {
+    if view
+        .attended_pi
+        .as_ref()
+        .is_some_and(|p| p.instructions_path.is_some())
+    {
         "Report the shared project instructions for this turn."
     } else {
         PROMPT
@@ -351,13 +361,23 @@ fn start_turn(
             let session = match launch {
                 Launch::New(cwd) => {
                     drop(idle);
-                    open_session(adapter, cwd, conversation, escape, foreground.clone(), background).await?
+                    open_session(
+                        adapter,
+                        cwd,
+                        conversation,
+                        escape,
+                        foreground.clone(),
+                        background,
+                    )
+                    .await?
                 }
                 Launch::FollowUp(_) => idle.context("Pi session ended")?,
             };
-            let reason = run_turn(&session, prompt, existing.is_none(), &foreground, cancels).await?;
+            let reason =
+                run_turn(&session, prompt, existing.is_none(), &foreground, cancels).await?;
             Ok::<_, anyhow::Error>((reason, session))
-        }.await;
+        }
+        .await;
         let _ = foreground
             .spawn(move |view, ctx| {
                 let pane = view.attended_pi.as_mut().unwrap();
@@ -429,12 +449,7 @@ async fn open_session(
         .kill_on_drop(true)
         .spawn()?;
     let session = Arc::new(OnceLock::new());
-    let handler = handler(
-        foreground,
-        conversation,
-        session.clone(),
-        escape,
-    );
+    let handler = handler(foreground, conversation, session.clone(), escape);
     let (connection, notifications) = AcpConnection::new(
         child.stdout.take().context("Pi stdout")?,
         child.stdin.take().context("Pi stdin")?,

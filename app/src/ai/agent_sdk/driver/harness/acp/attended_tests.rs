@@ -113,9 +113,19 @@ fn shared_context_reaches_independent_pi_conversations() {
         };
         let beta_session = |app: &App| {
             beta.read(app, |view, ctx| {
-                let session = view.attended_pi.as_ref().unwrap().idle_session.as_ref().unwrap();
+                let session = view
+                    .attended_pi
+                    .as_ref()
+                    .unwrap()
+                    .idle_session
+                    .as_ref()
+                    .unwrap();
                 assert_eq!(view.active_conversation_id(ctx), Some(session.conversation));
-                (session.conversation, session.id.clone(), session._child.id())
+                (
+                    session.conversation,
+                    session.id.clone(),
+                    session._child.id(),
+                )
             })
         };
         let a = launch(&mut app, &alpha, "alpha", "alpha-private-task");
@@ -125,8 +135,14 @@ fn shared_context_reaches_independent_pi_conversations() {
         assert_eq!(first_session.0, b);
         assert_ne!(a, b);
         let first_hash = format!("{:x}", Sha256::digest(std::fs::read(&source).unwrap()));
-        let alpha_query = format!("alpha-private-task\n\nProject context {}", &first_hash[..12]);
-        let beta_query = format!("beta-private-first-task\n\nProject context {}", &first_hash[..12]);
+        let alpha_query = format!(
+            "alpha-private-task\n\nProject context {}",
+            &first_hash[..12]
+        );
+        let beta_query = format!(
+            "beta-private-first-task\n\nProject context {}",
+            &first_hash[..12]
+        );
         assert_eq!(queries(&app, a), [alpha_query.as_str()]);
         assert_eq!(queries(&app, b), [beta_query.as_str()]);
         assert!(alpha.read(
@@ -142,10 +158,16 @@ fn shared_context_reaches_independent_pi_conversations() {
         });
         finish(&mut app, &beta).await;
         assert_eq!(beta_session(&app), first_session);
-        assert_eq!(queries(&app, b), [
-            beta_query,
-            format!("beta-private-follow-up\n\nProject context {}", &second_hash[..12]),
-        ]);
+        assert_eq!(
+            queries(&app, b),
+            [
+                beta_query,
+                format!(
+                    "beta-private-follow-up\n\nProject context {}",
+                    &second_hash[..12]
+                ),
+            ]
+        );
         finish(&mut app, &alpha).await;
         assert_eq!(queries(&app, a), [alpha_query]);
 
@@ -153,8 +175,12 @@ fn shared_context_reaches_independent_pi_conversations() {
         finish(&mut app, &beta).await;
         assert_ne!(fresh, b);
         assert_ne!(beta_session(&app).1, first_session.1);
-        assert_eq!(queries(&app, fresh), [
-            format!("beta-private-second-task\n\nProject context {}", &second_hash[..12])
-        ]);
+        assert_eq!(
+            queries(&app, fresh),
+            [format!(
+                "beta-private-second-task\n\nProject context {}",
+                &second_hash[..12]
+            )]
+        );
     });
 }
