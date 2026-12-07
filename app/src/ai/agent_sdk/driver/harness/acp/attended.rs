@@ -48,7 +48,7 @@ mod handoff;
 mod persistence;
 
 const INTERRUPTED_STATUS: &str =
-    "Pi turn was interrupted. Check the workspace for unconfirmed tool effects before using Handoff.";
+    "Pi turn interrupted. Any unconfirmed tool outcome is unknown. Check the workspace before using Handoff.";
 const PROMPT: &str = "Write the fixture marker in this directory.";
 
 struct TurnPrompt {
@@ -328,17 +328,19 @@ pub(crate) fn restore(
             }
         }
     }
-    let current = active
-        .filter(|id| records.contains_key(id))
-        .or_else(|| (records.len() == 1).then(|| *records.keys().next().unwrap()));
+    let current = active.or_else(|| {
+        let mut destinations = records.keys().filter(|&&id| {
+            !records.values().any(|record| record.previous == Some(id))
+        });
+        let destination = *destinations.next()?;
+        destinations.next().is_none().then_some(destination)
+    });
     if let Some(mut id) = current {
         for _ in 0..records.len() {
-            let Some((&destination, _)) =
-                records.iter().find(|(_, record)| record.previous == Some(id))
-            else {
-                break;
-            };
-            id = destination;
+            let mut successors = records.values().filter(|record| record.previous == Some(id));
+            let Some(destination) = successors.next() else { break };
+            if successors.next().is_some() { break; }
+            id = destination.source.id;
         }
         if let Some(mut record) = records.remove(&id) {
             if let Some(previous) = record.previous {
