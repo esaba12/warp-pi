@@ -205,10 +205,10 @@ impl Pane {
                     "Run Pi write fixture"
                 };
                 row.add_child(button(label, 0, Action::Start));
-                if let Some(session) = &self.idle_session {
-                    if view.active_conversation_id(app) == Some(session.conversation) {
+                if let Some(session) = &self.idle_session
+                    && view.active_conversation_id(app) == Some(session.conversation)
+                {
                         row.add_child(button("Run Pi follow-up", 1, Action::FollowUp(session.conversation)));
-                    }
                 }
             }
             &self.status
@@ -318,7 +318,6 @@ fn start_turn(
         controller.bind_native_prompt_conversation(existing, ctx)
     });
     let pane = view.attended_pi.as_mut().unwrap();
-    let idle = pane.idle_session.take();
     pane.conversation = Some(conversation);
     pane.cancelling = false;
     pane.status = "Starting Pi".into();
@@ -339,7 +338,9 @@ fn start_turn(
         return;
     }
     let (cancel, cancels) = async_channel::unbounded();
-    view.attended_pi.as_mut().unwrap().cancel = Some(cancel.clone());
+    let pane = view.attended_pi.as_mut().unwrap();
+    let idle = pane.idle_session.take();
+    pane.cancel = Some(cancel.clone());
     view.ai_controller().update(ctx, |controller, _| {
         controller.set_external_harness_cancel_sink(cancel)
     });
@@ -429,7 +430,7 @@ async fn open_session(
         .spawn()?;
     let session = Arc::new(OnceLock::new());
     let handler = handler(
-        foreground.clone(),
+        foreground,
         conversation,
         session.clone(),
         escape,

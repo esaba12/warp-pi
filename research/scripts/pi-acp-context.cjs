@@ -39,7 +39,8 @@ async function main() {
       .map(message => JSON.stringify(message.content)).at(-1);
     assert.ok(user.includes(task) && user.includes(expected.trim()) && user.includes(revision(expected)),
       label + " missing pinned instructions in user message");
-    assert.ok(!user.includes((expected === first ? second : first).trim()), label + " mixed revisions");
+    const current = label === "beta" && call === 2 ? user : body;
+    assert.ok(!current.includes((expected === first ? second : first).trim()), label + " mixed revisions");
     assert.ok(!body.includes(label === "alpha" ? "beta-private" : "alpha-private"), label + " leaked sibling transcript");
 
     console.log(label, "request", call, "context", revision(expected), expected.trim());
