@@ -384,6 +384,7 @@ pub(crate) fn handle_action(
                     *id,
                     ctx,
                 );
+                ctx.dispatch_global_action("workspace:save_app", ());
             }
         }
         Action::Compose => {
@@ -545,6 +546,7 @@ fn activate_handoff(
                 id,
                 ctx,
             );
+            ctx.dispatch_global_action("workspace:save_app", ());
         }
     }
 }
@@ -1042,6 +1044,7 @@ async fn run_turn(
             }
         });
         if !awaiting_handoff {
+            ctx.dispatch_global_action("workspace:save_app", ());
             view.attended_pi.as_mut().unwrap().resume_session = None;
         }
     }).await?;
