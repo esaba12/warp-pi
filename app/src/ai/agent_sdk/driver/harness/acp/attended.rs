@@ -534,6 +534,7 @@ fn activate_handoff(
         source.brief = pane.opening_brief.take().expect("handoff snapshot");
         let previous = source.id;
         source.id = id;
+        pane.resume_session = None;
         pane.previous = Some(previous);
         if view.active_conversation_id(ctx) == Some(previous) {
             view.enter_agent_view_for_conversation(

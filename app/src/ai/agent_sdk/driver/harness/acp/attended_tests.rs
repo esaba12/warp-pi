@@ -597,7 +597,7 @@ fn attended_pi_restores_across_processes() {
             .collect();
         let mut restored = RestoredAgentConversations::new_seeded(persisted);
         alpha.update(&mut app, |view, ctx| {
-            view.restore_startup_conversations_for_test(
+            view.restore_conversations_on_view_creation(
                 ConversationRestorationInNewPaneType::Startup {
                     conversations: vec1::Vec1::try_from_vec(
                         restored.take_conversations(&[restart.source, restart.destination]),
@@ -609,7 +609,7 @@ fn attended_pi_restores_across_processes() {
             );
         });
         beta.update(&mut app, |view, ctx| {
-            view.restore_startup_conversations_for_test(
+            view.restore_conversations_on_view_creation(
                 ConversationRestorationInNewPaneType::Startup {
                     conversations: vec1::Vec1::new(
                         restored.take_conversation(&restart.interrupted).unwrap(),

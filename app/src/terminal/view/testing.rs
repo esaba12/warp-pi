@@ -123,15 +123,6 @@ impl TerminalView {
         )
     }
 
-    #[cfg(test)]
-    pub(crate) fn restore_startup_conversations_for_test(
-        &mut self,
-        restoration: super::ConversationRestorationInNewPaneType,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        self.restore_conversations_on_view_creation(restoration, ctx);
-    }
-
     pub fn find_model(&self) -> &ModelHandle<TerminalFindModel> {
         &self.find_model
     }

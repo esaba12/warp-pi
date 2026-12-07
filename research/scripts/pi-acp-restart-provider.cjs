@@ -1,4 +1,4 @@
-// Used by the macOS restart acceptance script. All provider traffic stays on loopback.
+// Run with the pinned Node and an empty fixture directory for the desktop restart check.
 const { once } = require("node:events");
 const fs = require("node:fs/promises");
 const http = require("node:http");
@@ -77,8 +77,9 @@ async function main() {
   try {
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
-    const wrapper = await prepareAdapter(root, Object.keys(counts), server.address().port, true);
+    const wrapper = await prepareAdapter(root, Object.keys(counts), server.address().port, false);
     for (const label of Object.keys(counts)) {
+      await fs.mkdir(path.join(root, label, "agent", "extensions"), { recursive: true });
       await fs.copyFile(path.join(__dirname, "pi-acp-interrupt-write.ts"),
         path.join(root, label, "agent", "extensions", "interrupt.ts"));
     }
