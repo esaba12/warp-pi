@@ -39,7 +39,10 @@ impl Conversation {
             Err(error) => return Err(error).context("read Pi recovery state"),
         };
         let saved: Self = serde_json::from_slice(&bytes).context("decode Pi recovery state")?;
-        ensure!(saved.source.id == id, "Pi recovery conversation ID mismatch");
+        ensure!(
+            saved.source.id == id,
+            "Pi recovery conversation ID mismatch"
+        );
         ensure!(
             saved.source.cwd.is_absolute() && !saved.session.user_history.is_empty(),
             "invalid Pi recovery state"
@@ -51,7 +54,10 @@ impl Conversation {
         fs::create_dir_all(root).context("create Pi recovery directory")?;
         let mut temporary = NamedTempFile::new_in(root).context("create Pi recovery file")?;
         serde_json::to_writer(temporary.as_file_mut(), self).context("write Pi recovery state")?;
-        temporary.as_file().sync_all().context("sync Pi recovery state")?;
+        temporary
+            .as_file()
+            .sync_all()
+            .context("sync Pi recovery state")?;
         temporary
             .persist(path(root, self.source.id))
             .context("replace Pi recovery state")?;
@@ -75,5 +81,9 @@ pub(super) fn state_dir() -> PathBuf {
     std::env::var_os("WARP_PI_STATE_DIR")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
-        .unwrap_or_else(|| warp_core::paths::secure_state_dir().unwrap_or_else(warp_core::paths::state_dir).join("attended-pi-v1"))
+        .unwrap_or_else(|| {
+            warp_core::paths::secure_state_dir()
+                .unwrap_or_else(warp_core::paths::state_dir)
+                .join("attended-pi-v1")
+        })
 }

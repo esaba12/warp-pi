@@ -412,7 +412,8 @@ fn attended_pi_restores_across_processes() {
     use prost::Message as _;
     use serde::Serialize;
     use warp_features::FeatureFlag;
-    use warp_multi_agent_api::{Task, message::Message};
+    use warp_multi_agent_api::Task;
+    use warp_multi_agent_api::message::Message;
     use warpui::SingletonEntity;
 
     use crate::GlobalResourceHandlesProvider;
@@ -452,10 +453,7 @@ fn attended_pi_restores_across_processes() {
         }
     }
 
-    async fn finish(
-        app: &mut App,
-        view: &ViewHandle<TerminalView>,
-    ) -> (AIConversationId, String) {
+    async fn finish(app: &mut App, view: &ViewHandle<TerminalView>) -> (AIConversationId, String) {
         wait_for(app, view, "Pi did not finish the turn", |view, ctx| {
             let pane = view.attended_pi.as_ref().unwrap();
             if pane.conversation.is_some() {
@@ -541,11 +539,16 @@ fn attended_pi_restores_across_processes() {
             let sibling = finish(&mut app, &beta).await;
             interrupted_view.update(&mut app, |view, ctx| compose(view, root.join("beta"), ctx));
             type_prompt(&mut app, &interrupted_view, "beta-private-interrupted");
-            let interrupted = wait_for(&mut app, &interrupted_view, "write result was not held", |view, _| {
-                let pending = view.attended_pi.as_ref()?.pending.front()?;
-                assert!(pending.description.contains("Fixture write completed"));
-                Some(pending.key.conversation)
-            })
+            let interrupted = wait_for(
+                &mut app,
+                &interrupted_view,
+                "write result was not held",
+                |view, _| {
+                    let pending = view.attended_pi.as_ref()?.pending.front()?;
+                    assert!(pending.description.contains("Fixture write completed"));
+                    Some(pending.key.conversation)
+                },
+            )
             .await;
             assert_eq!(
                 std::fs::read_to_string(root.join("beta/beta-private-marker.txt")).unwrap(),
@@ -587,7 +590,8 @@ fn attended_pi_restores_across_processes() {
         }
 
         assert_eq!(phase, "restore");
-        let restart: Restart = serde_json::from_slice(&std::fs::read(snapshot_file).unwrap()).unwrap();
+        let restart: Restart =
+            serde_json::from_slice(&std::fs::read(snapshot_file).unwrap()).unwrap();
         let persisted = restart
             .history
             .into_iter()
@@ -599,7 +603,11 @@ fn attended_pi_restores_across_processes() {
                     last_modified_at: chrono::Utc::now().naive_utc(),
                     summary: None,
                 },
-                tasks: snapshot.tasks.iter().map(|bytes| Task::decode(bytes.as_slice()).unwrap()).collect(),
+                tasks: snapshot
+                    .tasks
+                    .iter()
+                    .map(|bytes| Task::decode(bytes.as_slice()).unwrap())
+                    .collect(),
             })
             .collect();
         let mut restored = RestoredAgentConversations::new_seeded(persisted);
@@ -637,8 +645,14 @@ fn attended_pi_restores_across_processes() {
                 ctx,
             );
         });
-        assert_eq!(alpha.read(&app, |view, ctx| view.active_conversation_id(ctx)), Some(restart.destination));
-        assert_eq!(interrupted_view.read(&app, |view, ctx| view.active_conversation_id(ctx)), Some(restart.interrupted));
+        assert_eq!(
+            alpha.read(&app, |view, ctx| view.active_conversation_id(ctx)),
+            Some(restart.destination)
+        );
+        assert_eq!(
+            interrupted_view.read(&app, |view, ctx| view.active_conversation_id(ctx)),
+            Some(restart.interrupted)
+        );
         assert_history(
             &app,
             restart.destination,
@@ -647,11 +661,20 @@ fn attended_pi_restores_across_processes() {
         );
         interrupted_view.read(&app, |view, _| {
             let pane = view.attended_pi.as_ref().unwrap();
-            assert!(pane.status.contains("tool outcome is unknown"), "{}", pane.status);
+            assert!(
+                pane.status.contains("tool outcome is unknown"),
+                "{}",
+                pane.status
+            );
             assert!(pane.pending.is_empty());
         });
         type_prompt(&mut app, &interrupted_view, "beta-private-unsafe-retry");
-        assert_history(&app, restart.interrupted, &["beta-private-interrupted"], &[]);
+        assert_history(
+            &app,
+            restart.interrupted,
+            &["beta-private-interrupted"],
+            &[],
+        );
 
         type_prompt(&mut app, &alpha, "continue");
         assert_eq!(
@@ -661,20 +684,35 @@ fn attended_pi_restores_across_processes() {
         assert_history(
             &app,
             restart.destination,
-            &[
-                "Continue the task from Warp conversation",
-                "continue",
-            ],
+            &["Continue the task from Warp conversation", "continue"],
             &["alpha-destination-reply", "alpha-restored-reply"],
         );
-        assert_history(&app, restart.interrupted, &["beta-private-interrupted"], &[]);
+        assert_history(
+            &app,
+            restart.interrupted,
+            &["beta-private-interrupted"],
+            &[],
+        );
         type_prompt(&mut app, &beta, "continue");
         assert_eq!(finish(&mut app, &beta).await, restart.sibling);
-        assert_history(&app, restart.sibling.0, &["beta-private-original", "continue"], &["beta-original-reply", "beta-restored-reply"]);
+        assert_history(
+            &app,
+            restart.sibling.0,
+            &["beta-private-original", "continue"],
+            &["beta-original-reply", "beta-restored-reply"],
+        );
         alpha.update(&mut app, |view, ctx| {
             handle_action(view, &Action::OpenSource(restart.source), ctx)
         });
-        assert_eq!(alpha.read(&app, |view, ctx| view.active_conversation_id(ctx)), Some(restart.source));
-        assert_history(&app, restart.source, &["alpha-private-original"], &["alpha-source-reply"]);
+        assert_eq!(
+            alpha.read(&app, |view, ctx| view.active_conversation_id(ctx)),
+            Some(restart.source)
+        );
+        assert_history(
+            &app,
+            restart.source,
+            &["alpha-private-original"],
+            &["alpha-source-reply"],
+        );
     });
 }

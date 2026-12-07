@@ -47,8 +47,7 @@ mod handoff;
 #[path = "attended_persistence.rs"]
 mod persistence;
 
-const INTERRUPTED_STATUS: &str =
-    "Pi turn interrupted. Any unconfirmed tool outcome is unknown. Check the workspace before using Handoff.";
+const INTERRUPTED_STATUS: &str = "Pi turn interrupted. Any unconfirmed tool outcome is unknown. Check the workspace before using Handoff.";
 const PROMPT: &str = "Write the fixture marker in this directory.";
 
 struct TurnPrompt {
@@ -259,11 +258,7 @@ impl Pane {
                 if let Some(id) = view.active_conversation_id(app)
                     && self.can_follow_up(id)
                 {
-                    row.add_child(button(
-                        "Run Pi follow-up",
-                        1,
-                        Action::FollowUp(id),
-                    ));
+                    row.add_child(button("Run Pi follow-up", 1, Action::FollowUp(id)));
                 }
             }
             &self.status
@@ -329,17 +324,23 @@ pub(crate) fn restore(
         }
     }
     let current = active.or_else(|| {
-        let mut destinations = records.keys().filter(|&&id| {
-            !records.values().any(|record| record.previous == Some(id))
-        });
+        let mut destinations = records
+            .keys()
+            .filter(|&&id| !records.values().any(|record| record.previous == Some(id)));
         let destination = *destinations.next()?;
         destinations.next().is_none().then_some(destination)
     });
     if let Some(mut id) = current {
         for _ in 0..records.len() {
-            let mut successors = records.values().filter(|record| record.previous == Some(id));
-            let Some(destination) = successors.next() else { break };
-            if successors.next().is_some() { break; }
+            let mut successors = records
+                .values()
+                .filter(|record| record.previous == Some(id));
+            let Some(destination) = successors.next() else {
+                break;
+            };
+            if successors.next().is_some() {
+                break;
+            }
             id = destination.source.id;
         }
         if let Some(mut record) = records.remove(&id) {
@@ -351,7 +352,9 @@ pub(crate) fn restore(
                     pane.status = "Pi session restored".into();
                     pane.resume_session = Some(record.session);
                 }
-                persistence::TurnState::Stopped => { pane.status = "Pi turn stopped".into(); }
+                persistence::TurnState::Stopped => {
+                    pane.status = "Pi turn stopped".into();
+                }
                 persistence::TurnState::Interrupted => {
                     pane.status = INTERRUPTED_STATUS.into();
                     record.source.brief.mark_interrupted();
@@ -598,9 +601,7 @@ fn start_pinned_turn(
     let existing = match &launch {
         Launch::New(..) | Launch::Handoff(_) => None,
         Launch::FollowUp(id) => {
-            if view.active_conversation_id(ctx) != Some(*id)
-                || !pane.can_follow_up(*id)
-            {
+            if view.active_conversation_id(ctx) != Some(*id) || !pane.can_follow_up(*id) {
                 return;
             }
             Some(*id)
@@ -706,7 +707,10 @@ fn start_pinned_turn(
                     {
                         idle.take().expect("idle session")
                     } else {
-                        let prior = idle.as_ref().map(|session| &session.record).or(resume.as_ref())
+                        let prior = idle
+                            .as_ref()
+                            .map(|session| &session.record)
+                            .or(resume.as_ref())
                             .context("Pi session ended")?;
                         open_session(
                             adapter,
@@ -725,7 +729,10 @@ fn start_pinned_turn(
             if !is_handoff {
                 drop(idle.take());
             }
-            session.record.user_history.push(prompt_digest(&prompt.text));
+            session
+                .record
+                .user_history
+                .push(prompt_digest(&prompt.text));
             let reason = run_turn(
                 &session,
                 prompt,
@@ -1003,7 +1010,10 @@ async fn run_turn(
             };
             let mut source = source.clone();
             if awaiting_handoff {
-                source.brief = pane.opening_brief.clone().context("missing handoff snapshot")?;
+                source.brief = pane
+                    .opening_brief
+                    .clone()
+                    .context("missing handoff snapshot")?;
                 source.id = conversation;
                 source.model = model;
             }
@@ -1019,7 +1029,11 @@ async fn run_turn(
             Ok::<_, anyhow::Error>((request, awaiting_handoff, saved))
         })
         .await??;
-    let mut mapper = AcpTurnMapper::new(session.record.task_id.clone(), request_id, Default::default());
+    let mut mapper = AcpTurnMapper::new(
+        session.record.task_id.clone(),
+        request_id,
+        Default::default(),
+    );
     let opening = if initial {
         mapper.initial_actions(&prompt.display, None)
     } else {
@@ -1036,18 +1050,20 @@ async fn run_turn(
         vec![TurnEvent::Actions(opening)],
     )
     .await?;
-    foreground.spawn(move |view, ctx| {
-        // Startup filters out conversations without persisted tasks, including an interrupted first turn.
-        BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
-            if let Some(task) = history.conversation_mut(&conversation) {
-                task.write_updated_conversation_state(ctx);
+    foreground
+        .spawn(move |view, ctx| {
+            // Startup filters out conversations without persisted tasks, including an interrupted first turn.
+            BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
+                if let Some(task) = history.conversation_mut(&conversation) {
+                    task.write_updated_conversation_state(ctx);
+                }
+            });
+            if !awaiting_handoff {
+                ctx.dispatch_global_action("workspace:save_app", ());
+                view.attended_pi.as_mut().unwrap().resume_session = None;
             }
-        });
-        if !awaiting_handoff {
-            ctx.dispatch_global_action("workspace:save_app", ());
-            view.attended_pi.as_mut().unwrap().resume_session = None;
-        }
-    }).await?;
+        })
+        .await?;
     let submission = connection
         .send_request::<_, PromptResponse>(
             protocol::METHOD_SESSION_PROMPT,
@@ -1130,7 +1146,11 @@ async fn run_turn(
     apply(foreground, conversation, &mut mapper, events).await?;
     saved.turn_state = match result.stop_reason {
         StopReason::EndTurn => persistence::TurnState::Completed,
-        StopReason::Cancelled | StopReason::MaxTokens | StopReason::MaxTurnRequests | StopReason::Refusal | StopReason::Unknown => persistence::TurnState::Stopped,
+        StopReason::Cancelled
+        | StopReason::MaxTokens
+        | StopReason::MaxTurnRequests
+        | StopReason::Refusal
+        | StopReason::Unknown => persistence::TurnState::Stopped,
     };
     saved.save(state_dir)?;
     Ok(result.stop_reason)
