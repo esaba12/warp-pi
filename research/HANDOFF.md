@@ -58,7 +58,8 @@ delegated terminal processes. [Desktop implementation](../app/src/ai/agent_sdk/d
 ## Working agreements and later scope
 
 - Keep docs current as work lands. Commit after every command that changes project
-  files, push completed work to the fork’s `origin/master`, and verify the working tree.
+  files, push completed work to `origin/master` in `esaba12/warp-pi-desktop`, and verify the working tree.
+  The `fork` remote points to `esaba12/warp-pi` for upstream pull requests. `upstream` points to `warpdotdev/warp`.
   Follow the repository’s targeted validation order. [Repository instructions](../AGENTS.md)
 - Leave Codex signed in. The earlier logout request was withdrawn. Use the local
   fixture for this milestone. A live provider or billing route requires an explicit choice.
