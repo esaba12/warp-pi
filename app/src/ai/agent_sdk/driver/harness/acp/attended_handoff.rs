@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 use std::fmt::Write as _;
 
 use anyhow::Result;
+use serde::{Deserialize, Serialize};
 use warp_multi_agent_api::message::Message;
 
 use super::{Pane, Source, TurnPrompt};
@@ -18,12 +19,18 @@ fn excerpt(text: &str, limit: usize) -> String {
     }
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, Deserialize, Serialize)]
 pub(super) struct Brief {
     notes: VecDeque<String>,
     latest_request: String,
     outstanding: Vec<String>,
     unresolved: Option<String>,
+}
+
+impl Brief {
+    pub(super) fn mark_interrupted(&mut self) {
+        self.unresolved = Some(super::INTERRUPTED_STATUS.into());
+    }
 }
 
 pub(super) fn snapshot(

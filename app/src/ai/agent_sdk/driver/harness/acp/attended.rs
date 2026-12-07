@@ -1,5 +1,5 @@
 //! Attended desktop Pi experiment, enabled by the local loopback fixture.
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -12,7 +12,7 @@ use command::Stdio;
 use command::r#async::Command;
 use futures::FutureExt;
 use futures::channel::oneshot;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -44,7 +44,11 @@ use crate::terminal::view::{TerminalAction, TerminalView};
 
 #[path = "attended_handoff.rs"]
 mod handoff;
+#[path = "attended_persistence.rs"]
+mod persistence;
 
+const INTERRUPTED_STATUS: &str =
+    "Pi turn was interrupted. Check the workspace for unconfirmed tool effects before using Handoff.";
 const PROMPT: &str = "Write the fixture marker in this directory.";
 
 struct TurnPrompt {
@@ -111,6 +115,7 @@ struct Pending {
     answer: oneshot::Sender<Decision>,
 }
 
+#[derive(Clone, Deserialize, Serialize)]
 struct Source {
     brief: handoff::Brief,
     id: AIConversationId,
@@ -126,9 +131,11 @@ pub(crate) struct Pane {
     queued_handoff: Option<TurnPrompt>,
     opening_brief: Option<handoff::Brief>,
     adapter: PathBuf,
+    state_dir: PathBuf,
     instructions_path: Option<PathBuf>,
     conversation: Option<AIConversationId>,
     idle_session: Option<PiSession>,
+    resume_session: Option<persistence::Session>,
     cancel: Option<async_channel::Sender<ExternalHarnessCancel>>,
     turn: Option<ExternalHarnessTurn>,
     pending: VecDeque<Pending>,
@@ -155,6 +162,7 @@ impl Pane {
     fn new(adapter: PathBuf) -> Self {
         Self {
             adapter,
+            state_dir: persistence::state_dir(),
             source: None,
             draft: None,
             previous: None,
@@ -163,6 +171,7 @@ impl Pane {
             instructions_path: std::env::var_os("WARP_PI_PROJECT_INSTRUCTIONS").map(PathBuf::from),
             conversation: None,
             idle_session: None,
+            resume_session: None,
             cancel: None,
             turn: None,
             pending: VecDeque::new(),
@@ -171,6 +180,11 @@ impl Pane {
             buttons: Default::default(),
             task: None,
         }
+    }
+
+    fn can_follow_up(&self, id: AIConversationId) -> bool {
+        self.source.as_ref().is_some_and(|source| source.id == id)
+            && (self.idle_session.is_some() || self.resume_session.is_some())
     }
 
     fn answer(&mut self, key: &RequestKey, decision: Decision) -> bool {
@@ -242,13 +256,13 @@ impl Pane {
                 };
                 row.add_child(button("New Pi task", 4, Action::Compose));
                 row.add_child(button(label, 0, Action::Start));
-                if let Some(session) = &self.idle_session
-                    && view.active_conversation_id(app) == Some(session.conversation)
+                if let Some(id) = view.active_conversation_id(app)
+                    && self.can_follow_up(id)
                 {
                     row.add_child(button(
                         "Run Pi follow-up",
                         1,
-                        Action::FollowUp(session.conversation),
+                        Action::FollowUp(id),
                     ));
                 }
             }
@@ -286,6 +300,67 @@ impl Pane {
             .with_uniform_padding(6.)
             .finish()
     }
+}
+
+pub(crate) fn restore(
+    view: &mut TerminalView,
+    conversation_ids: &[AIConversationId],
+    ctx: &mut ViewContext<TerminalView>,
+) {
+    let active = view.active_conversation_id(ctx);
+    let Some(pane) = &mut view.attended_pi else {
+        return;
+    };
+    let mut records = HashMap::new();
+    let mut attended = Vec::new();
+    for &id in conversation_ids {
+        match persistence::Conversation::load(&pane.state_dir, id) {
+            Ok(Some(record)) => {
+                attended.push(id);
+                records.insert(id, record);
+            }
+            Ok(None) => {}
+            Err(error) => {
+                attended.push(id);
+                if active == Some(id) {
+                    pane.status = format!("Pi · {error:#}");
+                }
+            }
+        }
+    }
+    let current = active
+        .filter(|id| records.contains_key(id))
+        .or_else(|| (records.len() == 1).then(|| *records.keys().next().unwrap()));
+    if let Some(mut id) = current {
+        for _ in 0..records.len() {
+            let Some((&destination, _)) =
+                records.iter().find(|(_, record)| record.previous == Some(id))
+            else {
+                break;
+            };
+            id = destination;
+        }
+        if let Some(mut record) = records.remove(&id) {
+            if let Some(previous) = record.previous {
+                attended.push(previous);
+            }
+            match record.turn_state {
+                persistence::TurnState::Completed => {
+                    pane.status = "Pi session restored".into();
+                    pane.resume_session = Some(record.session);
+                }
+                persistence::TurnState::Interrupted => {
+                    pane.status = INTERRUPTED_STATUS.into();
+                    record.source.brief.mark_interrupted();
+                }
+            }
+            pane.previous = record.previous;
+            pane.source = Some(record.source);
+        }
+    }
+    view.input().update(ctx, |input, _| {
+        input.attended_conversations.extend(attended);
+    });
 }
 
 pub(crate) fn handle_action(
@@ -518,7 +593,7 @@ fn start_pinned_turn(
         Launch::New(..) | Launch::Handoff(_) => None,
         Launch::FollowUp(id) => {
             if view.active_conversation_id(ctx) != Some(*id)
-                || pane.idle_session.as_ref().map(|s| s.conversation) != Some(*id)
+                || !pane.can_follow_up(*id)
             {
                 return;
             }
@@ -552,6 +627,7 @@ fn start_pinned_turn(
     if let Launch::New(cwd, _) = &launch {
         pane.draft = None;
         pane.previous = None;
+        pane.resume_session = None;
         pane.source = Some(Source {
             brief: Default::default(),
             id: conversation,
@@ -596,11 +672,10 @@ fn start_pinned_turn(
     view.ai_controller().update(ctx, |controller, _| {
         controller.set_external_harness_cancel_sink(cancel)
     });
-    let source_model = view
-        .attended_pi
-        .as_ref()
-        .and_then(|p| p.source.as_ref())
-        .and_then(|s| s.model.clone());
+    let pane = view.attended_pi.as_ref().unwrap();
+    let source = pane.source.as_ref().expect("Pi launch source").clone();
+    let resume = pane.resume_session.clone();
+    let state_dir = pane.state_dir.clone();
     let foreground = Arc::new(ctx.spawner());
     let background = ctx.background_executor().clone();
     let task = background.clone().spawn(async move {
@@ -614,37 +689,46 @@ fn start_pinned_turn(
                         escape,
                         foreground.clone(),
                         background,
-                        SessionOpen::New(source_model.as_deref()),
+                        SessionOpen::New(source.model.as_deref()),
                     )
                     .await?
                 }
                 Launch::FollowUp(_) => {
-                    let prior = idle.as_mut().context("Pi session ended")?;
-                    if prior.child.try_status()?.is_some() || prior.notifications.is_closed() {
+                    if let Some(prior) = &mut idle
+                        && prior.child.try_status()?.is_none()
+                        && !prior.notifications.is_closed()
+                    {
+                        idle.take().expect("idle session")
+                    } else {
+                        let prior = idle.as_ref().map(|session| &session.record).or(resume.as_ref())
+                            .context("Pi session ended")?;
                         open_session(
                             adapter,
-                            &prior.cwd,
+                            &source.cwd,
                             conversation,
                             escape,
                             foreground.clone(),
                             background,
-                            SessionOpen::Restore(prior),
+                            SessionOpen::Restore(prior, source.model.as_deref()),
                         )
                         .await
                         .context("Could not restore the previous Pi session")?
-                    } else {
-                        idle.take().expect("idle session")
                     }
                 }
             };
             if !is_handoff {
                 drop(idle.take());
             }
-            session
-                .user_history
-                .update(Sha256::digest(prompt.text.trim().as_bytes()));
-            let reason =
-                run_turn(&session, prompt, existing.is_none(), &foreground, cancels).await?;
+            session.record.user_history.push(prompt_digest(&prompt.text));
+            let reason = run_turn(
+                &session,
+                prompt,
+                existing.is_none(),
+                &state_dir,
+                &foreground,
+                cancels,
+            )
+            .await?;
             Ok::<_, anyhow::Error>((reason, session))
         }
         .await;
@@ -729,18 +813,16 @@ fn start_pinned_turn(
 struct PiSession {
     model: Option<String>,
     child: Child,
-    cwd: PathBuf,
-    user_history: Sha256,
+    record: persistence::Session,
     connection: AcpConnection,
     notifications: Notifications,
     id: String,
-    task_id: String,
     conversation: AIConversationId,
 }
 
 enum SessionOpen<'a> {
     New(Option<&'a str>),
-    Restore(&'a PiSession),
+    Restore(&'a persistence::Session, Option<&'a str>),
 }
 
 #[derive(Deserialize)]
@@ -765,10 +847,6 @@ async fn open_session(
     background: Arc<Background>,
     open: SessionOpen<'_>,
 ) -> Result<PiSession> {
-    let prior = match open {
-        SessionOpen::Restore(prior) => Some(prior),
-        SessionOpen::New(_) => None,
-    };
     let mut child = Command::new(adapter)
         .current_dir(cwd)
         .stdin(Stdio::piped())
@@ -783,7 +861,7 @@ async fn open_session(
         handler,
         &background,
     );
-    let (id, model) = tokio::time::timeout(super::HANDSHAKE_TIMEOUT, async {
+    let (record, model) = tokio::time::timeout(super::HANDSHAKE_TIMEOUT, async {
         let init: protocol::InitializeResponse = connection
             .request(
                 protocol::METHOD_INITIALIZE,
@@ -794,7 +872,7 @@ async fn open_session(
             init.protocol_version == protocol::PROTOCOL_VERSION,
             "unsupported Pi ACP version"
         );
-        if let Some(prior) = prior {
+        if let SessionOpen::Restore(prior, model) = open {
             ensure!(
                 init.agent_capabilities.load_session,
                 "Pi cannot load saved sessions"
@@ -811,7 +889,7 @@ async fn open_session(
                 .await?;
             // Pi can open an empty transcript at a missing session path. Check its replay
             // before sending new work, and keep replayed actions out of Warp's history.
-            let mut replay = Sha256::new();
+            let mut replay = Vec::new();
             while let Ok(note) = notifications.try_recv() {
                 if note.method == protocol::METHOD_SESSION_UPDATE
                     && note.params["sessionId"].as_str() == Some(prior.id.as_str())
@@ -825,14 +903,14 @@ async fn open_session(
                         .pointer("/update/content/text")
                         .and_then(Value::as_str)
                 {
-                    replay.update(Sha256::digest(text.trim().as_bytes()));
+                    replay.push(prompt_digest(text));
                 }
             }
             ensure!(
-                replay.finalize() == prior.user_history.clone().finalize(),
+                replay == prior.user_history,
                 "saved Pi user history does not match this conversation"
             );
-            return Ok((prior.id.clone(), prior.model.clone()));
+            return Ok((prior.clone(), model.map(str::to_owned)));
         }
         let mut opened: OpenedSession = connection
             .request(
@@ -859,29 +937,37 @@ async fn open_session(
             .await?;
             model = Some(expected.to_owned());
         }
-        Ok::<_, anyhow::Error>((opened.session.session_id, model))
+        Ok::<_, anyhow::Error>((
+            persistence::Session {
+                id: opened.session.session_id,
+                task_id: Uuid::new_v4().to_string(),
+                user_history: Vec::new(),
+            },
+            model,
+        ))
     })
     .await??;
-    session.set(id.clone()).expect("single session");
+    session.set(record.id.clone()).expect("single session");
     Ok(PiSession {
         model,
         child,
-        cwd: cwd.to_owned(),
-        user_history: prior.map(|s| s.user_history.clone()).unwrap_or_default(),
+        id: record.id.clone(),
+        record,
         connection,
         notifications,
-        id,
-        task_id: prior
-            .map(|s| s.task_id.clone())
-            .unwrap_or_else(|| Uuid::new_v4().to_string()),
         conversation,
     })
+}
+
+fn prompt_digest(text: &str) -> [u8; 32] {
+    Sha256::digest(text.trim().as_bytes()).into()
 }
 
 async fn run_turn(
     session: &PiSession,
     prompt: TurnPrompt,
     initial: bool,
+    state_dir: &Path,
     foreground: &ViewSpawner<TerminalView>,
     cancels: async_channel::Receiver<ExternalHarnessCancel>,
 ) -> Result<StopReason> {
@@ -890,7 +976,8 @@ async fn run_turn(
     let notifications = &session.notifications;
     let id = &session.id;
     let model = session.model.clone();
-    let (request_id, mut awaiting_handoff) = foreground
+    let record = session.record.clone();
+    let (request_id, mut awaiting_handoff, mut saved) = foreground
         .spawn(move |view, ctx| {
             let turn = view
                 .ai_controller()
@@ -902,16 +989,31 @@ async fn run_turn(
             let pane = view.attended_pi.as_mut().unwrap();
             let source = pane.source.as_mut().context("missing Pi conversation")?;
             let awaiting_handoff = source.id != conversation;
-            if !awaiting_handoff {
+            let previous = if awaiting_handoff {
+                Some(source.id)
+            } else {
+                source.model.clone_from(&model);
+                pane.previous
+            };
+            let mut source = source.clone();
+            if awaiting_handoff {
+                source.brief = pane.opening_brief.clone().context("missing handoff snapshot")?;
+                source.id = conversation;
                 source.model = model;
             }
+            let saved = persistence::Conversation {
+                source,
+                previous,
+                session: record,
+                turn_state: persistence::TurnState::Interrupted,
+            };
             pane.turn = Some(turn);
             pane.status = "Pi is running".into();
             ctx.notify();
-            Ok::<_, anyhow::Error>((request, awaiting_handoff))
+            Ok::<_, anyhow::Error>((request, awaiting_handoff, saved))
         })
         .await??;
-    let mut mapper = AcpTurnMapper::new(session.task_id.clone(), request_id, Default::default());
+    let mut mapper = AcpTurnMapper::new(session.record.task_id.clone(), request_id, Default::default());
     let opening = if initial {
         mapper.initial_actions(&prompt.display, None)
     } else {
@@ -926,6 +1028,12 @@ async fn run_turn(
     .await?;
     if cancels.try_recv().is_ok() {
         return Ok(StopReason::Cancelled);
+    }
+    saved.save(state_dir)?;
+    if !awaiting_handoff {
+        foreground.spawn(|view, _| {
+            view.attended_pi.as_mut().unwrap().resume_session = None;
+        }).await?;
     }
     let submission = connection
         .send_request::<_, PromptResponse>(
@@ -992,7 +1100,9 @@ async fn run_turn(
         let events = update(note, &mut mapper)?;
         apply(foreground, conversation, &mut mapper, events).await?;
     }
-    if awaiting_handoff && !matches!(&result, Err(error) if error.is::<RpcError>()) {
+    if awaiting_handoff && matches!(&result, Err(error) if error.is::<RpcError>()) {
+        persistence::Conversation::remove(state_dir, conversation)?;
+    } else if awaiting_handoff {
         // A disconnected adapter may already have accepted the prompt. Keep its receipt visible.
         show_destination().await?;
     }
@@ -1005,6 +1115,10 @@ async fn run_turn(
     })?;
     let events = mapper.finish_events();
     apply(foreground, conversation, &mut mapper, events).await?;
+    if matches!(result.stop_reason, StopReason::EndTurn) {
+        saved.turn_state = persistence::TurnState::Completed;
+        saved.save(state_dir)?;
+    }
     Ok(result.stop_reason)
 }
 
