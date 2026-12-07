@@ -28,7 +28,7 @@ async function main() {
     assert.ok(match && req.method === "POST", "unexpected model route");
     const label = match[1];
     const call = ++counts[label];
-    assert.ok(call <= (label === "beta" ? 9 : 2), "unexpected extra model request");
+    assert.ok(call <= (label === "beta" ? 10 : 2), "unexpected extra model request");
     const parts = [];
     for await (const part of req) parts.push(part);
     const { messages, model } = JSON.parse(Buffer.concat(parts).toString());
@@ -36,7 +36,7 @@ async function main() {
     const body = JSON.stringify(messages);
     const expected = label === "beta" && call >= 2 ? second : first;
     const task = label === "alpha" ? "alpha-private-task"
-      : ["beta-private-first-task", "beta-private-follow-up", "beta-private-recovered", "beta-private-interrupted", ...Array(4).fill("Continue the task from Warp conversation"), "beta-private-second-task"][call - 1];
+      : ["beta-private-first-task", "beta-private-follow-up", "beta-private-recovered", "beta-private-interrupted", ...Array(4).fill("Continue the task from Warp conversation"), "continue", "beta-private-second-task"][call - 1];
     const user = messages.filter(message => message.role === "user")
       .map(message => JSON.stringify(message.content)).at(-1);
     assert.ok(user.includes(task) && user.includes(expected.trim()) && user.includes(revision(expected)),
@@ -80,6 +80,9 @@ async function main() {
       if (call === 7) assert.ok(user.includes("streaming-checkpoint"));
       if (call === 8) assert.ok(user.includes("Inspect the workspace") && user.includes("Handoff fixture"));
     } else if (label === "beta" && call === 9) {
+      assert.equal(messages.filter(message => message.role === "user").length, 2);
+      assert.ok(body.includes("Continue the task from Warp conversation"));
+    } else if (label === "beta" && call === 10) {
       betaUpdated.resolve();
       for (const stale of ["beta-private-first", "beta-private-ORCHID-73", "beta-private-follow-up", "beta-private-recovered", "beta-private-interrupted", first.trim()]) {
         assert.ok(!body.includes(stale), "new Beta conversation inherited " + stale);
@@ -133,7 +136,7 @@ async function main() {
     const [exitCode] = await once(child, "close");
     assert.deepEqual(errors, []);
     assert.equal(exitCode, 0, "Warp conversation test failed");
-    assert.deepEqual(counts, { alpha: 2, beta: 9 });
+    assert.deepEqual(counts, { alpha: 2, beta: 10 });
     assert.equal(await fs.readFile(path.join(root, "beta", "write-count.txt"), "utf8"), "write\n");
     console.log("PASS: compact handoffs from four states, interrupted write recorded once, idle adapter recovery, same-session history and revision labels, sibling isolation, and fresh-launch isolation");
   } finally {

@@ -22592,6 +22592,10 @@ impl TerminalView {
                     self.interrupt_onboarding_blocks(ctx);
                 }
             }
+            #[cfg(all(debug_assertions, unix))]
+            InputEvent::SubmitAttendedPi { conversation, prompt } => {
+                crate::ai::agent_sdk::driver::harness::acp::attended::submit(self, *conversation, prompt, ctx);
+            }
             InputEvent::ExecuteAIQuery => {
                 // Clear the "enter again to send" ephemeral message if it's currently showing
                 self.ephemeral_message_model.update(ctx, |model, ctx| {

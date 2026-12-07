@@ -96,6 +96,8 @@ pub enum Decision {
 
 #[derive(Clone, Debug)]
 pub enum Action {
+    Compose,
+    OpenSource(AIConversationId),
     Start,
     FollowUp(AIConversationId),
     Handoff(AIConversationId),
@@ -119,6 +121,8 @@ struct Source {
 
 pub(crate) struct Pane {
     source: Option<Source>,
+    draft: Option<(AIConversationId, PathBuf)>,
+    previous: Option<AIConversationId>,
     queued_handoff: Option<TurnPrompt>,
     opening_brief: Option<handoff::Brief>,
     adapter: PathBuf,
@@ -130,7 +134,7 @@ pub(crate) struct Pane {
     pending: VecDeque<Pending>,
     cancelling: bool,
     status: String,
-    buttons: [MouseStateHandle; 4],
+    buttons: [MouseStateHandle; 6],
     task: Option<BackgroundTask>,
 }
 
@@ -152,6 +156,8 @@ impl Pane {
         Self {
             adapter,
             source: None,
+            draft: None,
+            previous: None,
             queued_handoff: None,
             opening_brief: None,
             instructions_path: std::env::var_os("WARP_PI_PROJECT_INSTRUCTIONS").map(PathBuf::from),
@@ -234,6 +240,7 @@ impl Pane {
                 } else {
                     "Run Pi write fixture"
                 };
+                row.add_child(button("New Pi task", 4, Action::Compose));
                 row.add_child(button(label, 0, Action::Start));
                 if let Some(session) = &self.idle_session
                     && view.active_conversation_id(app) == Some(session.conversation)
@@ -253,6 +260,11 @@ impl Pane {
             && self.queued_handoff.is_none()
         {
             row.add_child(button("Handoff", 3, Action::Handoff(source.id)));
+        }
+        if let Some(id) = self.previous
+            && self.source.as_ref().is_some_and(|s| Some(s.id) == view.active_conversation_id(app))
+        {
+            row.add_child(button("Open source", 5, Action::OpenSource(id)));
         }
         if !label.is_empty() {
             column.add_child(
@@ -279,9 +291,19 @@ pub(crate) fn handle_action(
     ctx: &mut ViewContext<TerminalView>,
 ) {
     match action {
+        Action::OpenSource(id) => {
+            if view.attended_pi.as_ref().is_some_and(|pane| pane.previous == Some(*id)) {
+                view.enter_agent_view_for_conversation(None, AgentViewEntryOrigin::ConversationSelector, *id, ctx);
+            }
+        }
+        Action::Compose => {
+            if let Some(cwd) = view.active_session_path_if_local(ctx) {
+                compose(view, cwd, ctx);
+            }
+        }
         Action::Start => {
             if let Some(cwd) = view.active_session_path_if_local(ctx) {
-                start_turn(view, Launch::New(cwd), fixture_task(view), ctx);
+                start_turn(view, Launch::New(cwd, None), fixture_task(view), ctx);
             }
         }
         Action::FollowUp(id) => start_turn(view, Launch::FollowUp(*id), fixture_task(view), ctx),
@@ -297,6 +319,34 @@ pub(crate) fn handle_action(
                 ctx.notify();
             }
         }
+    }
+}
+
+fn compose(view: &mut TerminalView, cwd: PathBuf, ctx: &mut ViewContext<TerminalView>) {
+    if !view.attended_pi.as_ref().is_some_and(|p| p.conversation.is_none()) {
+        return;
+    }
+    view.enter_agent_view_for_new_conversation(None, AgentViewEntryOrigin::ConversationSelector, ctx);
+    if let Some(id) = view.active_conversation_id(ctx) {
+        view.attended_pi.as_mut().unwrap().draft = Some((id, cwd));
+        view.input().update(ctx, |input, _| { input.attended_conversations.insert(id); });
+    }
+}
+
+pub(crate) fn submit(view: &mut TerminalView, id: AIConversationId, prompt: &str, ctx: &mut ViewContext<TerminalView>) {
+    if view.active_conversation_id(ctx) != Some(id) { return; }
+    let Some(pane) = &view.attended_pi else { return; };
+    let launch = if let Some((_, cwd)) = pane.draft.as_ref().filter(|(draft, _)| *draft == id) {
+        Launch::New(cwd.clone(), Some(id))
+    } else {
+        Launch::FollowUp(id)
+    };
+    if pane.conversation.is_some() { return; }
+    start_turn(view, launch, prompt, ctx);
+    if view.attended_pi.as_ref().is_some_and(|pane| pane.conversation == Some(id)) {
+        view.input().update(ctx, |input, ctx| {
+            if input.buffer_text(ctx) == prompt { input.clear_buffer_and_reset_undo_stack(ctx); }
+        });
     }
 }
 
@@ -369,6 +419,7 @@ fn activate_handoff(
         source.brief = pane.opening_brief.take().expect("handoff snapshot");
         let previous = source.id;
         source.id = id;
+        pane.previous = Some(previous);
         if view.active_conversation_id(ctx) == Some(previous) {
             view.enter_agent_view_for_conversation(
                 None,
@@ -382,7 +433,7 @@ fn activate_handoff(
 
 enum Launch {
     Handoff(PathBuf),
-    New(PathBuf),
+    New(PathBuf, Option<AIConversationId>),
     FollowUp(AIConversationId),
 }
 
@@ -425,7 +476,7 @@ fn start_pinned_turn(
         return;
     }
     let existing = match &launch {
-        Launch::New(_) | Launch::Handoff(_) => None,
+        Launch::New(..) | Launch::Handoff(_) => None,
         Launch::FollowUp(id) => {
             if view.active_conversation_id(ctx) != Some(*id)
                 || pane.idle_session.as_ref().map(|s| s.conversation) != Some(*id)
@@ -442,15 +493,18 @@ fn start_pinned_turn(
         .unwrap_or(ShellFamily::Posix)
         .escape_char();
     let conversation = view.ai_controller().update(ctx, |controller, ctx| {
-        controller.bind_native_prompt_conversation(existing, ctx)
+        controller.bind_native_prompt_conversation(match &launch { Launch::New(_, draft) => *draft, _ => existing }, ctx)
     });
+    view.input().update(ctx, |input, _| { input.attended_conversations.insert(conversation); });
     let pane = view.attended_pi.as_mut().unwrap();
     pane.conversation = Some(conversation);
     pane.cancelling = false;
     pane.status = "Starting Pi".into();
     let is_handoff = matches!(launch, Launch::Handoff(_));
     pane.opening_brief = prompt.brief.take();
-    if let Launch::New(cwd) = &launch {
+    if let Launch::New(cwd, _) = &launch {
+        pane.draft = None;
+        pane.previous = None;
         pane.source = Some(Source {
             brief: Default::default(),
             id: conversation,
@@ -505,7 +559,7 @@ fn start_pinned_turn(
     let task = background.clone().spawn(async move {
         let result = async {
             let mut session = match launch {
-                Launch::New(cwd) | Launch::Handoff(cwd) => {
+                Launch::New(cwd, _) | Launch::Handoff(cwd) => {
                     open_session(
                         adapter,
                         &cwd,

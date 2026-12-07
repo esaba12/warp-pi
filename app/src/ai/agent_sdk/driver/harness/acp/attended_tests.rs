@@ -94,14 +94,18 @@ fn shared_context_reaches_independent_pi_conversations() {
         let beta = add_window_with_terminal(&mut app, None);
         let source = PathBuf::from(std::env::var_os("WARP_PI_PROJECT_INSTRUCTIONS").unwrap());
         let root = source.parent().unwrap();
-        let launch =
-            |app: &mut App, terminal: &ViewHandle<TerminalView>, name: &str, task: &str| {
-                terminal.update(app, |view, ctx| {
-                    start_turn(view, Launch::New(root.join(name)), task, ctx);
-                    view.active_conversation_id(ctx)
-                        .expect("fixture conversation")
-                })
-            };
+        let type_prompt = |app: &mut App, terminal: &ViewHandle<TerminalView>, task: &str| {
+            let input = terminal.read(app, |view, _| view.input().clone());
+            input.update(app, |input, ctx| {
+                input.user_replace_editor_text(task, ctx);
+                input.input_enter(ctx);
+            });
+        };
+        let launch = |app: &mut App, terminal: &ViewHandle<TerminalView>, name: &str, task: &str| {
+            terminal.update(app, |view, ctx| compose(view, root.join(name), ctx));
+            type_prompt(app, terminal, task);
+            terminal.read(app, |view, ctx| view.active_conversation_id(ctx).unwrap())
+        };
         let queries = |app: &App, id| {
             app.read(|ctx| {
                 BlocklistAIHistoryModel::as_ref(ctx)
@@ -154,9 +158,7 @@ fn shared_context_reaches_independent_pi_conversations() {
         std::fs::rename(root.join("next-instructions.md"), &source).unwrap();
         let second_hash = format!("{:x}", Sha256::digest(std::fs::read(&source).unwrap()));
         assert_ne!(first_hash, second_hash);
-        beta.update(&mut app, |view, ctx| {
-            start_turn(view, Launch::FollowUp(b), "beta-private-follow-up", ctx);
-        });
+        type_prompt(&mut app, &beta, "beta-private-follow-up");
         finish(&mut app, &beta).await;
         assert_eq!(beta_session(&app), first_session);
         assert_eq!(
@@ -364,6 +366,14 @@ fn shared_context_reaches_independent_pi_conversations() {
         assert_ne!(after_permission.0, key.conversation);
         assert_ne!(after_permission.1, key.session);
         assert_eq!(queries(&app, after_permission.0).len(), 1);
+        let source_queries = queries(&app, key.conversation);
+        type_prompt(&mut app, &beta, "continue");
+        finish(&mut app, &beta).await;
+        assert_eq!(beta_session(&app), after_permission);
+        assert_eq!(queries(&app, after_permission.0)[1..], [format!("continue\n\nProject context {}", &second_hash[..12])]);
+        beta.update(&mut app, |view, ctx| handle_action(view, &Action::OpenSource(key.conversation), ctx));
+        assert_eq!(beta.read(&app, |view, ctx| view.active_conversation_id(ctx)), Some(key.conversation));
+        assert_eq!(queries(&app, key.conversation), source_queries);
         let fresh = launch(&mut app, &beta, "beta", "beta-private-second-task");
         finish(&mut app, &beta).await;
         assert_ne!(fresh, b);

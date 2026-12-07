@@ -1056,6 +1056,8 @@ pub enum Event {
     Enter,
     ExecuteCommand(Box<ExecuteCommandEvent>),
     ExecuteAIQuery,
+    #[cfg(all(debug_assertions, unix))]
+    SubmitAttendedPi { conversation: AIConversationId, prompt: String },
     EmacsBindingUsed,
     /// The input editor was locally edited and
     /// peers should be notified, if applicable.
@@ -1699,6 +1701,8 @@ enum PendingCommand {
 }
 
 pub struct Input {
+    #[cfg(all(debug_assertions, unix))]
+    pub(crate) attended_conversations: std::collections::HashSet<AIConversationId>,
     model: Arc<FairMutex<TerminalModel>>,
     menu_positioning_provider: Arc<dyn MenuPositioningProvider>,
     tips_completed: ModelHandle<TipsCompleted>,
@@ -4125,6 +4129,8 @@ impl Input {
 
         let is_editor_empty = editor.as_ref(ctx).is_empty(ctx);
         let mut input = Self {
+            #[cfg(all(debug_assertions, unix))]
+            attended_conversations: Default::default(),
             input_suggestions,
             suggestions_mode_model,
             completions_menu_resizable_width: resizable_state_handle(completions_menu_width),
@@ -13845,6 +13851,16 @@ impl Input {
     /// is an active and long running command; in such a state, the enter keypress should be
     /// handled by the ongoing process corresponding to the active/long running command.
     pub(crate) fn input_enter(&mut self, ctx: &mut ViewContext<Self>) {
+        #[cfg(all(debug_assertions, unix))]
+        if let Some(conversation) = self.agent_view_controller.as_ref(ctx).agent_view_state().active_conversation_id()
+            && self.attended_conversations.contains(&conversation)
+        {
+            let prompt = self.buffer_text(ctx);
+            if !prompt.trim().is_empty() {
+                ctx.emit(Event::SubmitAttendedPi { conversation, prompt });
+            }
+            return;
+        }
         if CLIAgentSessionsModel::as_ref(ctx).is_input_open(self.terminal_view_id) {
             // If the @ context menu is open, Enter selects the highlighted item
             // instead of submitting the CLI agent input.
