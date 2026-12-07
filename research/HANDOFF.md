@@ -40,7 +40,22 @@ fixture directories and one loopback provider. The provider saw exactly five req
 
 The headless check also asserted the Warp conversation ID, Pi session ID and adapter
 process ID before and after the destination follow-up. The desktop check covered typed
-text and Enter during the lifetime of the test window. Full Warp restart recovery is pending.
+text and Enter during the lifetime of the test window.
+
+## Restart recovery
+
+Run the cross-process check from the repository root:
+
+```sh
+source ~/.cargo/env
+CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 \
+  .note/runtime-probe/node_modules/node/bin/node research/scripts/pi-acp-restart.cjs
+```
+
+The first process hands off Alpha and exits while Beta’s completed fixture write is
+waiting to return its tool result. A second Warp test process restores both panes. It
+checks the destination Warp and Pi IDs, one new provider request for Alpha’s follow-up,
+access to the original handoff source, and a single marker write for Beta.
 
 ## What already works
 
@@ -56,9 +71,12 @@ Native **Allow once**, **Deny**, and **Cancel turn** also passed in the macOS de
 
 ## Current experiment boundaries
 
-Warp can reconnect to a session between completed turns while the pane stays open.
-After an in-flight interruption, its history records the uncertainty. Restarting Warp
-and restoring the interrupted conversation remains a separate persistence experiment.
+Recovery requires session restoration in Warp, the same data profile, and the Pi adapter’s
+saved transcript. On the first follow-up after restart, Warp loads the original Pi session
+and checks the replayed user messages before sending the new prompt. If a turn was
+interrupted, the pane reports the unknown outcome. Inspect the workspace before handing
+off that task. Conversations created before the recovery records were introduced still
+have their Warp history, but lack the Pi session binding.
 
 The button runs in the attended Pi debug fixture. It uses bounded excerpts from Warp
 history and needs no additional inference call. Actual billed usage and cross-runtime
