@@ -22,23 +22,19 @@ pub(in crate::local_control) fn handle(
     action: &Action,
     ctx: &mut ModelContext<LocalControlBridge>,
 ) -> Result<Value, ControlError> {
-    use ::local_control::protocol::{AgentReadParams, AgentSendParams, AgentTurnParams};
+    use ::local_control::protocol::{
+        AgentReadParams, AgentSendParams, AgentStartParams, AgentTurnParams,
+    };
     use ::local_control::{ActionKind, ErrorCode};
     use ai_types::AIConversationId;
     use serde_json::json;
 
     use crate::ai::agent_sdk::driver::harness::acp::attended;
-    use crate::terminal::view::TerminalView;
 
-    let views = ctx
-        .window_ids()
-        .flat_map(|window| {
-            ctx.views_of_type::<TerminalView>(window)
-                .into_iter()
-                .flatten()
-                .map(move |view| (window, view))
-        })
-        .collect::<Vec<_>>();
+    if action.kind == ActionKind::AgentStart {
+        return start(&action.params_as::<AgentStartParams>()?, ctx);
+    }
+    let views = terminal_views(ctx);
     let sessions = views.iter().filter_map(|(window, handle)| {
         handle.read(ctx, |view, ctx| {
             let mut session = attended::local_session(view, ctx)?;
@@ -77,6 +73,7 @@ pub(in crate::local_control) fn handle(
             };
             (id, operation)
         }
+        ActionKind::AgentStart => unreachable!("handled before pane lookup"),
         _ => unreachable!("attended Pi action"),
     };
     let id = AIConversationId::try_from(id.to_string())
@@ -106,4 +103,82 @@ pub(in crate::local_control) fn handle(
             attended::local_stop(view, id, params.turn_id, ctx)
         }),
     }
+}
+
+#[cfg(all(debug_assertions, unix))]
+fn terminal_views(
+    ctx: &ModelContext<LocalControlBridge>,
+) -> Vec<(
+    warpui::WindowId,
+    warpui::ViewHandle<crate::terminal::view::TerminalView>,
+)> {
+    use crate::terminal::view::TerminalView;
+
+    ctx.window_ids()
+        .flat_map(|window| {
+            ctx.views_of_type::<TerminalView>(window)
+                .into_iter()
+                .flatten()
+                .map(move |view| (window, view))
+        })
+        .collect()
+}
+
+#[cfg(all(debug_assertions, unix))]
+fn start(
+    params: &::local_control::protocol::AgentStartParams,
+    ctx: &mut ModelContext<LocalControlBridge>,
+) -> Result<Value, ControlError> {
+    use ::local_control::ErrorCode;
+    use warpui::TypedActionView;
+
+    use crate::ai::agent_sdk::driver::harness::acp::attended;
+    use crate::local_control::resolver::workspace_for_window;
+    use crate::workspace::WorkspaceAction;
+
+    params.validate()?;
+    if let Some(receipt) =
+        attended::local_start_receipt(params.request_id, &params.cwd, &params.message)?
+    {
+        return Ok(receipt);
+    }
+    let idle_pane = |ctx: &ModelContext<LocalControlBridge>| {
+        terminal_views(ctx)
+            .into_iter()
+            .find(|(_, handle)| handle.read(ctx, attended::can_start))
+            .map(|(_, handle)| handle)
+    };
+    let terminal = match idle_pane(ctx) {
+        Some(terminal) => terminal,
+        None => {
+            let window = ctx.window_ids().next().ok_or_else(|| {
+                ControlError::new(ErrorCode::MissingTarget, "agent.start requires a window")
+            })?;
+            let workspace =
+                workspace_for_window(window, ::local_control::ActionKind::AgentStart, ctx)?;
+            workspace.update(ctx, |workspace, ctx| {
+                workspace.handle_action(
+                    &WorkspaceAction::AddTerminalTab {
+                        hide_homepage: false,
+                    },
+                    ctx,
+                )
+            });
+            idle_pane(ctx).ok_or_else(|| {
+                ControlError::new(
+                    ErrorCode::TargetStateConflict,
+                    "no idle Pi pane is available",
+                )
+            })?
+        }
+    };
+    terminal.update(ctx, |view, ctx| {
+        attended::local_start(
+            view,
+            params.cwd.clone(),
+            params.request_id,
+            &params.message,
+            ctx,
+        )
+    })
 }

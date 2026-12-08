@@ -59,11 +59,14 @@ The authoritative value is stored in protected local storage (macOS Keychain, or
 ## Input staging
 The two input commands (`input.insert`, `input.replace`) only stage or edit text in the terminal input buffer. They never submit the buffer, press Enter, or execute a command. There is no `input.run`, `input.get`, `input.clear`, or `input.mode.set` action in the catalog. Terminal command execution is not part of this product surface.
 ## Action catalog
-The public catalog contains 84 baseline actions and five attended Pi fixture actions. The Block, Auth, Drive, and History families are entirely absent. Input is limited to `input.insert` and `input.replace`. Actions are organized by noun and use the exact dotted names from the authoritative `ActionKind` catalog.
-### Agent (5 actions)
+The public catalog contains 84 baseline actions and six attended Pi fixture actions. The Block, Auth, Drive, and History families are entirely absent. Input is limited to `input.insert` and `input.replace`. Actions are organized by noun and use the exact dotted names from the authoritative `ActionKind` catalog.
+### Agent (6 actions)
 Available to the attended Pi fixture on Unix debug builds with Scripting enabled.
 - `agent.list` lists Pi conversations currently bound to terminal panes.
 - `agent.read` returns conversation status and a page of user and assistant text.
+- `agent.start` opens a new Pi conversation in an absolute working directory and submits its first
+  message by client request UUID. The turn ID is the request UUID. Retrying the same request and
+  message returns the original IDs without a second provider call.
 - `agent.send` submits a follow-up by conversation UUID and records the client request UUID.
   Resubmitting the same request and message returns the existing receipt.
 - `agent.status` returns the state for a conversation and submitted turn UUID.

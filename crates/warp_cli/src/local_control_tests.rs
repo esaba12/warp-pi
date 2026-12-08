@@ -349,6 +349,19 @@ fn retained_action_examples() -> Vec<(ActionKind, Vec<&'static str>)> {
             ],
         ),
         (
+            ActionKind::AgentStart,
+            vec![
+                "warpctrl",
+                "agent",
+                "start",
+                "--cwd",
+                "/work",
+                "--request-id",
+                "00000000-0000-0000-0000-000000000002",
+                "begin",
+            ],
+        ),
+        (
             ActionKind::InstanceList,
             vec!["warpctrl", "instance", "list"],
         ),
@@ -686,6 +699,7 @@ fn parsed_action_kind(command: &ControlCommand) -> Option<ActionKind> {
             crate::local_control::AgentCommand::Status { .. } => Some(ActionKind::AgentStatus),
             crate::local_control::AgentCommand::Stop { .. } => Some(ActionKind::AgentStop),
             crate::local_control::AgentCommand::Send { .. } => Some(ActionKind::AgentSend),
+            crate::local_control::AgentCommand::Start { .. } => Some(ActionKind::AgentStart),
         },
         ControlCommand::Session(command) => match command {
             SessionCommand::List(_) => Some(ActionKind::SessionList),

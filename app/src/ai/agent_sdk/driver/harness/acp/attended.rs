@@ -501,6 +501,119 @@ pub(crate) fn local_send(
     Ok(receipt)
 }
 
+fn start_receipt(
+    root: &Path,
+    request_id: Uuid,
+    cwd: &Path,
+    message: &str,
+) -> std::result::Result<Option<Value>, local_control::ControlError> {
+    use local_control::{ControlError, ErrorCode};
+
+    let internal = |_| ControlError::new(ErrorCode::Internal, "could not read Pi start receipt");
+    let Some(start) = persistence::load_start(root, request_id).map_err(internal)? else {
+        return Ok(None);
+    };
+    let path = root
+        .join("submissions")
+        .join(format!("{}-{request_id}", start.conversation));
+    let saved = std::fs::read(path).map_err(|error| internal(error.into()))?;
+    if start.cwd != cwd || saved != prompt_digest(message) {
+        return Err(ControlError::new(
+            ErrorCode::TargetStateConflict,
+            "request ID already belongs to a different start",
+        ));
+    }
+    Ok(Some(
+        json!({ "conversation_id": start.conversation, "turn_id": request_id }),
+    ))
+}
+
+/// Returns the original IDs when `request_id` already started a conversation.
+pub(crate) fn local_start_receipt(
+    request_id: Uuid,
+    cwd: &Path,
+    message: &str,
+) -> std::result::Result<Option<Value>, local_control::ControlError> {
+    start_receipt(&persistence::state_dir(), request_id, cwd, message)
+}
+
+/// Whether this pane can host a new conversation without displacing an existing one.
+pub(crate) fn can_start(view: &TerminalView, ctx: &AppContext) -> bool {
+    view.attended_pi
+        .as_ref()
+        .is_some_and(|pane| pane.source.is_none() && pane.conversation.is_none())
+        && view
+            .ai_controller()
+            .as_ref(ctx)
+            .native_prompt_conversation_id()
+            .is_none()
+}
+
+pub(crate) fn local_start(
+    view: &mut TerminalView,
+    cwd: PathBuf,
+    request_id: Uuid,
+    message: &str,
+    ctx: &mut ViewContext<TerminalView>,
+) -> std::result::Result<Value, local_control::ControlError> {
+    use local_control::{ControlError, ErrorCode};
+
+    if !can_start(view, ctx) {
+        return Err(ControlError::new(
+            ErrorCode::TargetStateConflict,
+            "no idle Pi pane is available",
+        ));
+    }
+    let pane = view.attended_pi.as_ref().expect("checked Pi pane");
+    let prompt = TurnPrompt::pin(message, pane.instructions_path.as_deref()).map_err(|_| {
+        ControlError::new(
+            ErrorCode::TargetStateConflict,
+            "could not read Pi project instructions",
+        )
+    })?;
+    let root = pane.state_dir.clone();
+    compose(view, cwd.clone(), ctx);
+    let id = view
+        .attended_pi
+        .as_ref()
+        .and_then(|pane| pane.draft.as_ref())
+        .map(|(id, _)| *id)
+        .filter(|id| view.active_conversation_id(ctx) == Some(*id))
+        .ok_or_else(|| {
+            ControlError::new(ErrorCode::Internal, "could not open a Pi conversation")
+        })?;
+    let pane = view.attended_pi.as_ref().expect("checked Pi pane");
+    let reserve = || {
+        persistence::reserve_submission(
+            &submission_path(pane, id, request_id),
+            &prompt_digest(message),
+        )?;
+        persistence::reserve_start(
+            &root,
+            request_id,
+            &persistence::Start {
+                conversation: id,
+                cwd: cwd.clone(),
+            },
+        )
+    };
+    reserve()
+        .map_err(|_| ControlError::new(ErrorCode::Internal, "could not reserve Pi submission"))?;
+    view.attended_pi.as_mut().unwrap().local_turn = Some(request_id);
+    start_pinned_turn(view, Launch::New(cwd, Some(id)), prompt, ctx);
+    if view
+        .attended_pi
+        .as_ref()
+        .is_none_or(|pane| pane.conversation != Some(id))
+    {
+        return Err(ControlError::new(
+            ErrorCode::Internal,
+            "Pi turn did not start",
+        ));
+    }
+    Ok(json!({ "conversation_id": id, "turn_id": request_id }))
+}
+
 pub(crate) fn restore(
     view: &mut TerminalView,
     conversation_ids: &[AIConversationId],

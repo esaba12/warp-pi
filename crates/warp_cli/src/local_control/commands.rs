@@ -1,11 +1,12 @@
 //! Implementations for user-facing `warpctrl` command groups.
 use local_control::discovery::InstanceRecord;
 use local_control::protocol::{
-    Action, ActionKind, ActionNameParams, AgentReadParams, AgentSendParams, AgentTurnParams,
-    BindingNameParams, BooleanValueParams, ColorValueParams, ControlError, DirectionParams,
-    EmptyParams, ErrorCode, FileOpenParams, KeyParams, KeyValueParams, PageQueryParams,
-    QueryParams, RenameParams, RequestEnvelope, ResizeParams, SettingListParams, TabActivateParams,
-    TabActivationMode, TabCloseMode, TabCloseParams, TabCreateParams, TextParams, ThemeNameParams,
+    Action, ActionKind, ActionNameParams, AgentReadParams, AgentSendParams, AgentStartParams,
+    AgentTurnParams, BindingNameParams, BooleanValueParams, ColorValueParams, ControlError,
+    DirectionParams, EmptyParams, ErrorCode, FileOpenParams, KeyParams, KeyValueParams,
+    PageQueryParams, QueryParams, RenameParams, RequestEnvelope, ResizeParams, SettingListParams,
+    TabActivateParams, TabActivationMode, TabCloseMode, TabCloseParams, TabCreateParams,
+    TextParams, ThemeNameParams,
 };
 use local_control::selection::select_instance;
 use serde::Serialize;
@@ -79,6 +80,21 @@ pub(super) fn run_agent_command(
             AgentTurnParams {
                 conversation_id,
                 turn_id,
+            },
+            output_format,
+        ),
+        AgentCommand::Start {
+            instance,
+            cwd,
+            request_id,
+            message,
+        } => run_action_with_params(
+            instance.into(),
+            ActionKind::AgentStart,
+            AgentStartParams {
+                cwd,
+                request_id,
+                message,
             },
             output_format,
         ),

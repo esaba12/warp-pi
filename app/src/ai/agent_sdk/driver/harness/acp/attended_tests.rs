@@ -792,3 +792,68 @@ fn attended_pi_restores_across_processes() {
         );
     });
 }
+
+fn reserved_start(root: &Path, request_id: Uuid, cwd: &Path, message: &str) -> AIConversationId {
+    let id = AIConversationId::new();
+    let receipt = root.join("submissions").join(format!("{id}-{request_id}"));
+    persistence::reserve_submission(&receipt, &prompt_digest(message)).unwrap();
+    let start = persistence::Start {
+        conversation: id,
+        cwd: cwd.into(),
+    };
+    persistence::reserve_start(root, request_id, &start).unwrap();
+    id
+}
+
+#[test]
+fn start_retry_returns_the_original_ids_and_rejects_a_different_message() {
+    let root = tempfile::tempdir().unwrap();
+    let (request_id, cwd) = (Uuid::new_v4(), Path::new("/work"));
+    assert_eq!(
+        start_receipt(root.path(), request_id, cwd, "begin").unwrap(),
+        None
+    );
+    let id = reserved_start(root.path(), request_id, cwd, "begin");
+    let receipt = json!({ "conversation_id": id, "turn_id": request_id });
+    for message in ["begin", " begin\n"] {
+        assert_eq!(
+            start_receipt(root.path(), request_id, cwd, message).unwrap(),
+            Some(receipt.clone())
+        );
+    }
+    for (cwd, message) in [(cwd, "different"), (Path::new("/other"), "begin")] {
+        let error = start_receipt(root.path(), request_id, cwd, message).unwrap_err();
+        assert_eq!(error.code, local_control::ErrorCode::TargetStateConflict);
+    }
+    assert_eq!(
+        start_receipt(root.path(), Uuid::new_v4(), cwd, "begin").unwrap(),
+        None
+    );
+}
+
+#[test]
+fn start_mapping_is_reserved_once_and_survives_reload() {
+    let root = tempfile::tempdir().unwrap();
+    let (request_id, cwd) = (Uuid::new_v4(), Path::new("/work"));
+    let id = reserved_start(root.path(), request_id, cwd, "begin");
+    let duplicate = persistence::Start {
+        conversation: AIConversationId::new(),
+        cwd: cwd.into(),
+    };
+    assert!(persistence::reserve_start(root.path(), request_id, &duplicate).is_err());
+    let saved = persistence::load_start(root.path(), request_id).unwrap();
+    assert_eq!(saved.map(|start| start.conversation), Some(id));
+}
+
+#[test]
+fn start_receipt_without_a_submission_receipt_is_an_error() {
+    let root = tempfile::tempdir().unwrap();
+    let request_id = Uuid::new_v4();
+    let start = persistence::Start {
+        conversation: AIConversationId::new(),
+        cwd: "/work".into(),
+    };
+    persistence::reserve_start(root.path(), request_id, &start).unwrap();
+    let error = start_receipt(root.path(), request_id, Path::new("/work"), "begin").unwrap_err();
+    assert_eq!(error.code, local_control::ErrorCode::Internal);
+}

@@ -511,3 +511,38 @@ pub struct AgentTurnParams {
     pub conversation_id: uuid::Uuid,
     pub turn_id: uuid::Uuid,
 }
+
+pub const AGENT_MESSAGE_MAX_BYTES: usize = 32 * 1024;
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AgentStartParams {
+    pub cwd: std::path::PathBuf,
+    pub request_id: uuid::Uuid,
+    pub message: String,
+}
+
+impl AgentStartParams {
+    pub fn validate(&self) -> Result<(), ControlError> {
+        if !self.cwd.is_absolute() {
+            return Err(ControlError::new(
+                ErrorCode::InvalidParams,
+                "cwd must be an absolute path",
+            ));
+        }
+        if self.message.trim().is_empty() || self.message.len() > AGENT_MESSAGE_MAX_BYTES {
+            return Err(ControlError::new(
+                ErrorCode::InvalidParams,
+                "message must contain 1 to 32768 bytes",
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AgentStartResult {
+    pub conversation_id: uuid::Uuid,
+    pub turn_id: uuid::Uuid,
+}

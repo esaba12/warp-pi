@@ -133,3 +133,32 @@ pub(super) fn save_submission_state(path: &Path, state: SubmissionState) -> Resu
     file.persist(path.with_extension("outcome"))?;
     Ok(())
 }
+
+#[derive(Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub(super) struct Start {
+    pub(super) conversation: AIConversationId,
+    pub(super) cwd: PathBuf,
+}
+
+fn start_path(root: &Path, request_id: uuid::Uuid) -> PathBuf {
+    root.join("starts").join(format!("{request_id}.json"))
+}
+
+pub(super) fn load_start(root: &Path, request_id: uuid::Uuid) -> Result<Option<Start>> {
+    match fs::read(start_path(root, request_id)) {
+        Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+pub(super) fn reserve_start(root: &Path, request_id: uuid::Uuid, start: &Start) -> Result<()> {
+    let path = start_path(root, request_id);
+    let directory = path.parent().expect("start directory");
+    fs::create_dir_all(directory)?;
+    let mut file = NamedTempFile::new_in(directory)?;
+    serde_json::to_writer(file.as_file_mut(), start)?;
+    file.as_file().sync_all()?;
+    file.persist_noclobber(path)?;
+    Ok(())
+}

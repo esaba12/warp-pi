@@ -163,8 +163,8 @@ fn malformed_and_removed_action_names_are_not_deserialized() {
 }
 
 #[test]
-fn catalog_has_exactly_89_retained_actions() {
-    assert_eq!(ActionKind::ALL.len(), 89);
+fn catalog_has_exactly_90_retained_actions() {
+    assert_eq!(ActionKind::ALL.len(), 90);
 }
 
 #[test]
@@ -224,4 +224,52 @@ fn implemented_catalog_contains_all_retained_actions() {
         .map(|metadata| metadata.kind)
         .collect::<Vec<_>>();
     assert_eq!(actions, ActionKind::ALL);
+}
+
+fn start_params(cwd: &str, message: &str) -> AgentStartParams {
+    AgentStartParams {
+        cwd: cwd.into(),
+        request_id: Uuid::nil(),
+        message: message.into(),
+    }
+}
+
+#[test]
+fn agent_start_params_require_absolute_cwd_and_bounded_message() {
+    assert!(start_params("/work", "go").validate().is_ok());
+    assert!(
+        start_params("/work", &"a".repeat(AGENT_MESSAGE_MAX_BYTES))
+            .validate()
+            .is_ok()
+    );
+    for params in [
+        start_params("work", "go"),
+        start_params("/work", ""),
+        start_params("/work", "  \n"),
+        start_params("/work", &"a".repeat(AGENT_MESSAGE_MAX_BYTES + 1)),
+    ] {
+        let error = params.validate().expect_err("invalid start params");
+        assert_eq!(error.code, ErrorCode::InvalidParams);
+    }
+}
+
+#[test]
+fn agent_start_params_deny_unknown_fields() {
+    let action = Action::with_params(ActionKind::AgentStart, start_params("/work", "go"))
+        .expect("agent.start params serialize");
+    assert_eq!(action.kind.as_str(), "agent.start");
+    assert!(action.params_as::<AgentStartParams>().is_ok());
+    let action = Action {
+        kind: ActionKind::AgentStart,
+        params: serde_json::json!({
+            "cwd": "/work",
+            "request_id": Uuid::nil(),
+            "message": "go",
+            "conversation_id": Uuid::nil(),
+        }),
+    };
+    let error = action
+        .params_as::<AgentStartParams>()
+        .expect_err("conversation_id is not an agent.start parameter");
+    assert_eq!(error.code, ErrorCode::InvalidParams);
 }

@@ -256,6 +256,18 @@ pub enum AgentCommand {
         conversation_id: uuid::Uuid,
         turn_id: uuid::Uuid,
     },
+    /// Start a Pi conversation in a working directory and submit its first message.
+    Start {
+        #[command(flatten)]
+        instance: AgentInstanceArgs,
+        /// Absolute working directory for the conversation.
+        #[arg(long)]
+        cwd: std::path::PathBuf,
+        /// Use the same request ID when retrying a start.
+        #[arg(long)]
+        request_id: uuid::Uuid,
+        message: String,
+    },
     /// Submit a follow-up to a Pi conversation.
     Send {
         #[command(flatten)]

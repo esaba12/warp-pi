@@ -37,6 +37,7 @@ pub enum ActionParameterSpec {
     None,
     AgentRead,
     AgentSend,
+    AgentStart,
     AgentTurn,
     ActionName,
     BindingName,
@@ -66,6 +67,7 @@ pub enum ActionResultSpec {
     ActiveTarget,
     AgentSessions,
     AgentTranscript,
+    AgentStart,
     AgentSubmission,
     AgentTurnStatus,
     AppearanceState,
@@ -176,6 +178,7 @@ define_action_catalog! {
         AgentList => { name: "agent.list", status: Implemented, target: Instance, params: None, result: AgentSessions },
         AgentRead => { name: "agent.read", status: Implemented, target: Instance, params: AgentRead, result: AgentTranscript },
         AgentSend => { name: "agent.send", status: Implemented, target: Instance, params: AgentSend, result: AgentSubmission },
+        AgentStart => { name: "agent.start", status: Implemented, target: Instance, params: AgentStart, result: AgentStart },
         AgentStatus => { name: "agent.status", status: Implemented, target: Instance, params: AgentTurn, result: AgentTurnStatus },
         AgentStop => { name: "agent.stop", status: Implemented, target: Instance, params: AgentTurn, result: AgentTurnStatus },
     }

@@ -71,6 +71,7 @@ impl LocalControlBridge {
             ActionKind::AgentList
             | ActionKind::AgentRead
             | ActionKind::AgentSend
+            | ActionKind::AgentStart
             | ActionKind::AgentStatus
             | ActionKind::AgentStop => agents::handle(&request.action, ctx),
             ActionKind::InstanceList => metadata::instance(&self.instance_id),
