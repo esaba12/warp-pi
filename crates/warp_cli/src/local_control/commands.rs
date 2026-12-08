@@ -1,11 +1,11 @@
 //! Implementations for user-facing `warpctrl` command groups.
 use local_control::discovery::InstanceRecord;
 use local_control::protocol::{
-    Action, ActionKind, ActionNameParams, BindingNameParams, BooleanValueParams, ColorValueParams,
-    ControlError, DirectionParams, EmptyParams, ErrorCode, FileOpenParams, KeyParams,
-    KeyValueParams, PageQueryParams, QueryParams, RenameParams, RequestEnvelope, ResizeParams,
-    SettingListParams, TabActivateParams, TabActivationMode, TabCloseMode, TabCloseParams,
-    TabCreateParams, TextParams, ThemeNameParams,
+    Action, ActionKind, ActionNameParams, AgentReadParams, AgentSendParams, AgentTurnParams,
+    BindingNameParams, BooleanValueParams, ColorValueParams, ControlError, DirectionParams,
+    EmptyParams, ErrorCode, FileOpenParams, KeyParams, KeyValueParams, PageQueryParams,
+    QueryParams, RenameParams, RequestEnvelope, ResizeParams, SettingListParams, TabActivateParams,
+    TabActivationMode, TabCloseMode, TabCloseParams, TabCreateParams, TextParams, ThemeNameParams,
 };
 use local_control::selection::select_instance;
 use serde::Serialize;
@@ -15,12 +15,90 @@ use crate::agent::OutputFormat;
 use crate::local_control::output::{write_json, write_json_line};
 use crate::local_control::selectors::{instance_selector, target_selector};
 use crate::local_control::{
-    ActionCatalogCommand, AppCommand, AppearanceCommand, CapabilityCommand, FileCommand,
-    InputCommand, InstanceCommand, KeybindingCommand, PaneCommand, SessionCommand, SettingCommand,
-    SurfaceCommand, SurfaceOpenCommand, SurfaceOpenToggleCommand, SurfaceQueryCommand,
-    SurfaceSettingsCommand, SurfaceToggleCommand, TabActivateArgs, TabCloseArgs, TabColorCommand,
-    TabCommand, TargetArgs, ThemeCommand, WindowCommand,
+    ActionCatalogCommand, AgentCommand, AgentInstanceArgs, AppCommand, AppearanceCommand,
+    CapabilityCommand, FileCommand, InputCommand, InstanceCommand, KeybindingCommand, PaneCommand,
+    SessionCommand, SettingCommand, SurfaceCommand, SurfaceOpenCommand, SurfaceOpenToggleCommand,
+    SurfaceQueryCommand, SurfaceSettingsCommand, SurfaceToggleCommand, TabActivateArgs,
+    TabCloseArgs, TabColorCommand, TabCommand, TargetArgs, ThemeCommand, WindowCommand,
 };
+
+impl From<AgentInstanceArgs> for TargetArgs {
+    fn from(args: AgentInstanceArgs) -> Self {
+        Self {
+            instance: args.instance,
+            pid: args.pid,
+            ..Self::default()
+        }
+    }
+}
+
+pub(super) fn run_agent_command(
+    command: AgentCommand,
+    output_format: OutputFormat,
+) -> Result<(), ControlError> {
+    match command {
+        AgentCommand::List(instance) => run_action_with_params(
+            instance.into(),
+            ActionKind::AgentList,
+            EmptyParams {},
+            output_format,
+        ),
+        AgentCommand::Read {
+            instance,
+            conversation_id,
+            offset,
+        } => run_action_with_params(
+            instance.into(),
+            ActionKind::AgentRead,
+            AgentReadParams {
+                conversation_id,
+                offset,
+            },
+            output_format,
+        ),
+        AgentCommand::Status {
+            instance,
+            conversation_id,
+            turn_id,
+        } => run_action_with_params(
+            instance.into(),
+            ActionKind::AgentStatus,
+            AgentTurnParams {
+                conversation_id,
+                turn_id,
+            },
+            output_format,
+        ),
+        AgentCommand::Stop {
+            instance,
+            conversation_id,
+            turn_id,
+        } => run_action_with_params(
+            instance.into(),
+            ActionKind::AgentStop,
+            AgentTurnParams {
+                conversation_id,
+                turn_id,
+            },
+            output_format,
+        ),
+        AgentCommand::Send {
+            instance,
+            conversation_id,
+            request_id,
+            message,
+        } => run_action_with_params(
+            instance.into(),
+            ActionKind::AgentSend,
+            AgentSendParams {
+                conversation_id,
+                request_id,
+                message,
+            },
+            output_format,
+        ),
+    }
+}
 
 pub(super) fn run_surface_command(
     command: SurfaceCommand,

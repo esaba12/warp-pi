@@ -589,7 +589,7 @@ fn attended_pi_restores_across_processes() {
             std::process::exit(73);
         }
 
-        assert_eq!(phase, "restore");
+        assert!(matches!(phase.as_str(), "restore" | "receipt"));
         let restart: Restart =
             serde_json::from_slice(&std::fs::read(snapshot_file).unwrap()).unwrap();
         let persisted = restart
@@ -645,6 +645,21 @@ fn attended_pi_restores_across_processes() {
                 ctx,
             );
         });
+        let request_id = Uuid::from_u128(1);
+        let stop_id = Uuid::from_u128(2);
+        if phase == "receipt" {
+            beta.update(&mut app, |view, ctx| {
+                assert_eq!(
+                    local_send(view, restart.sibling.0, request_id, "continue", ctx).unwrap()["turn_id"],
+                    json!(request_id)
+                );
+                assert_eq!(local_turn_status(view, restart.sibling.0, request_id).unwrap()["state"], "completed");
+                assert_eq!(local_turn_status(view, restart.sibling.0, stop_id).unwrap()["state"], "cancelled");
+                let pane = view.attended_pi.as_ref().unwrap();
+                assert!(pane.conversation.is_none(), "retry launched a turn after restart");
+            });
+            return;
+        }
         assert_eq!(
             alpha.read(&app, |view, ctx| view.active_conversation_id(ctx)),
             Some(restart.destination)
@@ -693,14 +708,75 @@ fn attended_pi_restores_across_processes() {
             &["beta-private-interrupted"],
             &[],
         );
-        type_prompt(&mut app, &beta, "continue");
+        let receipt = beta.update(&mut app, |view, ctx| {
+            local_send(view, restart.sibling.0, request_id, "continue", ctx).unwrap()
+        });
+        assert_eq!(receipt["turn_id"], json!(request_id));
         assert_eq!(finish(&mut app, &beta).await, restart.sibling);
+        beta.update(&mut app, |view, ctx| {
+            assert_eq!(
+                local_send(view, restart.sibling.0, request_id, "continue", ctx).unwrap(),
+                receipt
+            );
+            assert_eq!(
+                local_send(view, restart.sibling.0, request_id, "different", ctx)
+                    .unwrap_err()
+                    .code,
+                local_control::ErrorCode::TargetStateConflict
+            );
+            let session = local_session(view, ctx).unwrap();
+            let page = local_read(restart.sibling.0, 0, session, ctx).unwrap();
+            assert_eq!(page["session"]["state"], "ready");
+            assert!(page["messages"].as_array().unwrap().iter().any(|message| {
+                message["role"] == "user"
+                    && message["text"].as_str().unwrap().starts_with("continue")
+            }));
+        });
         assert_history(
             &app,
             restart.sibling.0,
             &["beta-private-original", "continue"],
             &["beta-original-reply", "beta-restored-reply"],
         );
+        beta.update(&mut app, |view, ctx| {
+            local_send(view, restart.sibling.0, stop_id, "wait for stop", ctx).unwrap();
+        });
+        wait_for(
+            &mut app,
+            &beta,
+            "newer Beta turn did not reach the provider",
+            |view, _| {
+                (root.join("stop-streaming").is_file()
+                    && local_turn_status(view, restart.sibling.0, stop_id).unwrap()["state"]
+                        == "running")
+                    .then_some(())
+            },
+        )
+        .await;
+        beta.update(&mut app, |view, ctx| {
+            assert_eq!(
+                local_stop(view, restart.sibling.0, request_id, ctx).unwrap()["state"],
+                "completed"
+            );
+            assert_eq!(
+                local_turn_status(view, restart.sibling.0, stop_id).unwrap()["state"],
+                "running"
+            );
+            assert_eq!(
+                local_stop(view, restart.sibling.0, stop_id, ctx).unwrap()["state"],
+                "cancelling"
+            );
+        });
+        wait_for(
+            &mut app,
+            &beta,
+            "exact stop did not cancel Beta",
+            |view, _| {
+                let status = local_turn_status(view, restart.sibling.0, stop_id).unwrap();
+                (status["state"] == "cancelled").then_some(())
+            },
+        )
+        .await;
         alpha.update(&mut app, |view, ctx| {
             handle_action(view, &Action::OpenSource(restart.source), ctx)
         });

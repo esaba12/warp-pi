@@ -87,3 +87,49 @@ pub(super) fn state_dir() -> PathBuf {
                 .join("attended-pi-v1")
         })
 }
+
+pub(super) fn reserve_submission(path: &Path, digest: &[u8; 32]) -> Result<()> {
+    use std::io::Write as _;
+
+    let directory = path.parent().expect("receipt directory");
+    fs::create_dir_all(directory)?;
+    let mut file = NamedTempFile::new_in(directory)?;
+    file.write_all(digest)?;
+    file.as_file().sync_all()?;
+    file.persist_noclobber(path)?;
+    Ok(())
+}
+
+#[derive(Clone, Copy, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum SubmissionState {
+    Unknown,
+    Starting,
+    Running,
+    NeedsInput,
+    Cancelling,
+    Completed,
+    Cancelled,
+    Stopped,
+    Interrupted,
+}
+
+pub(super) fn submission_state(path: &Path) -> Result<Option<SubmissionState>> {
+    if !path.try_exists()? {
+        return Ok(None);
+    }
+    match fs::read(path.with_extension("outcome")) {
+        Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(Some(SubmissionState::Unknown)),
+        Err(error) => Err(error.into()),
+    }
+}
+
+pub(super) fn save_submission_state(path: &Path, state: SubmissionState) -> Result<()> {
+    let directory = path.parent().expect("receipt directory");
+    let mut file = NamedTempFile::new_in(directory)?;
+    serde_json::to_writer(file.as_file_mut(), &state)?;
+    file.as_file().sync_all()?;
+    file.persist(path.with_extension("outcome"))?;
+    Ok(())
+}

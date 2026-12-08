@@ -54,6 +54,9 @@ async function main() {
       assert.equal(users.length, 2);
       assert.ok(users[0].includes("beta-private-original") && users[1].includes("continue"));
       assert.ok(!body.includes("beta-private-interrupted"));
+    } else if (phase === "restore" && label === "beta" && call === 4) {
+      assert.equal(users.length, 3);
+      assert.ok(users.at(-1).includes("wait for stop"));
     } else {
       assert.equal(phase, "seed", "restoring the interrupted pane invoked the provider");
       assert.equal(label, "beta");
@@ -64,6 +67,11 @@ async function main() {
 
     console.log(phase, label, "request", call);
     res.writeHead(200, { "Content-Type": "text/event-stream" });
+    if (label === "beta" && phase === "restore" && call === 4) {
+      chunk(res, "beta-stop-checkpoint");
+      await fs.writeFile(path.join(root, "stop-streaming"), "");
+      return;
+    }
     if (label === "beta" && phase === "seed" && call === 2) {
       const tool = { index: 0, id: "beta-private-write", type: "function",
         function: { name: "write", arguments: JSON.stringify({
@@ -118,7 +126,7 @@ async function main() {
     }
     assert.equal((await buildExit)[0], 0, "could not build Warp test executable");
     assert.ok(executable, "could not find Warp test executable");
-    for (const stage of ["seed", "restore"]) {
+    for (const stage of ["seed", "restore", "receipt"]) {
       phase = stage;
       const child = spawn(executable, [test, "--exact", "--ignored", "--nocapture"], {
         cwd, stdio: "inherit", env: { ...env, WARP_PI_RESTART_PHASE: stage },
@@ -126,10 +134,10 @@ async function main() {
       const [exitCode] = await once(child, "close");
       assert.deepEqual(errors, []);
       assert.equal(exitCode, stage === "seed" ? interruptedExit : 0, "Warp restart phase failed: " + stage);
-      assert.deepEqual(counts, stage === "seed" ? { alpha: 2, beta: 2 } : { alpha: 3, beta: 3 });
+      assert.deepEqual(counts, stage === "seed" ? { alpha: 2, beta: 2 } : { alpha: 3, beta: 4 });
       assert.equal(await fs.readFile(path.join(root, "beta", "write-count.txt"), "utf8"), "write\n");
     }
-    console.log("PASS: same Warp and Pi IDs after restart, one follow-up per restored session, handoff source reopened, interrupted write ran once");
+    console.log("PASS: same Warp and Pi IDs after restart, one follow-up per restored session, handoff source reopened, interrupted write ran once, local turn status survived restart, stale stop left the newer turn running, exact stop cancelled it");
   } finally {
     server.closeAllConnections();
     server.close();

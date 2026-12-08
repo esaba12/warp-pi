@@ -27,9 +27,9 @@ and a new revision in Beta while Alpha retained the original. [Context acceptanc
 
 Two attended Pi panes now accept free-form tasks and follow-ups. A desktop user handed off
 Beta mid-turn, continued in its new session, reopened the source and submitted another
-task in Alpha. Relaunch restored both panes with the same Warp and Pi IDs. The remaining
-desktop checks are typing in both restored panes, opening the source after relaunch and
-confirming an interrupted write executes only once. All three passed headlessly.
+task in Alpha. Relaunch restored both panes with the same Warp and Pi IDs. An instrumented desktop run then submitted
+through each restored composer, opened the source after relaunch and confirmed one
+execution of an interrupted write. The headless restart check also passed.
 [Acceptance runs and reproduction steps](HANDOFF.md)
 
 ## Ordered tasks
@@ -90,6 +90,83 @@ The attended Pi implementation passed the four-state headless check on macOS arm
   follow-up using the same model and instructions. Check the actual provider payload for
   the required facts and absence of the bulk transcript. Record input estimates separately
   if the fixture provider supplies no token usage.
+
+## First agent-facing workflow
+
+The installed Blob CLI exposes a session independently of the window showing it.
+`blob session send <id> <message>` targets a session by ID or prefix. A caller can
+read the ordered transcript in pages with `session read --cursor`, stop a turn,
+or fork through a selected turn into a separate worktree. These observations come
+from the installed CLI's command help. They describe its interface, not a live run.
+
+The first workflow operates on existing attended Pi conversations through Warp’s
+authenticated local-control broker. Create the initial conversation with
+**New Pi task**. Subsequent CLI calls address it by ID. Tool approvals remain in
+the attended desktop flow.
+
+| Implemented command | Result |
+| --- | --- |
+| `agent list` | Lists pane-bound Pi conversations with their Warp IDs, working directories, and current session states. |
+| `agent read` | Returns session status, any pending input description, the handoff source ID, and a page of transcript text with a continuation offset. |
+| `agent send` | Records a follow-up by conversation ID and client request UUID. Retrying the same UUID and message returns the original receipt. |
+| `agent status` | Reports the live or saved outcome for a CLI-submitted turn. |
+| `agent stop` | Requests cancellation of the exact live turn. A completed or cancelled turn returns its saved outcome. |
+[Control server](../app/src/local_control/mod.rs) · [Action catalog](../crates/local_control/src/catalog.rs)
+
+The first CLI slice runs in the Unix debug build with `WARP_DATA_PROFILE`,
+`WARP_PI_FIXTURE_ADAPTER` and **Settings → Scripting → warpctrl CLI** enabled:
+
+```sh
+target/debug/warp-oss --warpctrl --output-format json agent list
+target/debug/warp-oss --warpctrl --output-format json agent read "$conversation_id"
+target/debug/warp-oss --warpctrl --output-format json agent send "$conversation_id" --request-id "$request_id" 'continue'
+target/debug/warp-oss --warpctrl --output-format json agent status "$conversation_id" "$request_id"
+target/debug/warp-oss --warpctrl --output-format json agent stop "$conversation_id" "$request_id"
+```
+
+Use a UUID for the request ID and retain it for retries. The receipt records the
+request before scheduling the turn. If Warp exits in that interval, retrying
+returns the same receipt and preserves the uncertain outcome. Poll `agent read`
+with the returned transcript offset to observe conversation status and text.
+The destination must be selected in its own pane. The CLI resolves it by ID
+even when another pane has keyboard focus. Status and stop use the turn ID from
+the send receipt. Stop requests cancellation. Poll status for the final outcome.
+A turn whose receipt has no final outcome after a restart reports `unknown`.
+A cancellation with an unfinished tool reports `interrupted` and flags the
+tool outcome as unknown.
+
+In an isolated macOS desktop profile, the built CLI discovered both sessions through
+the authenticated broker and read Beta's transcript. Sending to Beta and retrying
+before and after restarting Warp returned the same receipt. The loopback provider
+recorded one Beta request and zero Alpha requests. A second desktop run left a
+newer Beta turn streaming after a stop for the older ID. Stopping the exact turn
+cancelled it, and both outcomes remained queryable after restart. The runner then
+killed Warp after Alpha’s fixture write took effect. The receipt reported
+`unknown` on relaunch, with one write and zero replays. A crash between reserving
+the receipt and scheduling the turn remains untested.
+
+## Next milestone: agent start
+
+Add `warpctrl agent start` to the Unix debug fixture so an external client can
+create an attended Pi conversation and submit its first prompt without screen control.
+The existing desktop process and authenticated broker own the conversation and its
+turn. Reuse the native Pi launch path so the conversation opens in Warp with its usual
+transcript and approval controls.
+
+The loopback acceptance run should verify the full workflow.
+
+1. Start a task in an explicit working directory with a client request UUID.
+   Return the Warp conversation ID and first turn ID. Retry the same request
+   and verify one initial provider call and the same IDs.
+2. Inspect the first turn with `agent status` and read its transcript with
+   `agent read`. If the fixture requests an approval, verify that the CLI
+   reports pending input and the desktop pane presents the approval.
+3. Restart the isolated desktop profile. Discover the original conversation ID,
+   reopen its transcript in Warp, and verify that relaunch does not replay the
+   first prompt.
+
+Use this fixture workflow before a bounded live-provider test with an explicitly
+selected account.
 
 ## Decisions still open
 

@@ -19,12 +19,12 @@ Exact-action credentials are safety and intent mechanisms. They let a script or 
 - Authorize every action by its exact typed identity in the app bridge.
 - Route close actions through normal Warp close behavior so existing app warnings for unsaved files, running processes, and shared sessions remain authoritative.
 - Ensure the two input-staging commands (`input.insert`, `input.replace`) never submit the buffer. No other input actions exist.
-- Keep the action surface at exactly 84 allowlisted actions. The Block, Auth, Drive, and History families are entirely absent.
+- Keep the action surface at 84 baseline actions and five attended Pi fixture actions. The Block, Auth, Drive, and History families are entirely absent.
 - Fail closed on platforms without owner-only discovery and authenticated broker transport.
 - Preserve deterministic targeting so a request never silently mutates or reads the wrong target.
 ## Honest same-user limitations
 The broker authenticates the connecting process's OS user through kernel peer credentials. It does not prove that the caller is the official `warpctrl` binary, Warp-signed code, or a human-approved invocation. When Scripting is enabled, any process running as the same OS user can:
-- Connect to the broker socket and request credentials for any of the 84 actions.
+- Connect to the broker socket and request credentials for any action in the catalog.
 - Invoke `warpctrl` as a confused deputy.
 The architecture therefore provides a **meaningful hard boundary** against:
 - Other OS users.
@@ -98,7 +98,7 @@ Issuance flow:
 1. Client connects to the broker socket.
 2. Broker verifies peer UID.
 3. Client requests a credential naming one exact action.
-4. Broker checks Scripting is enabled and the action is in the 84-action catalog.
+4. Broker checks Scripting is enabled and the action is in the catalog.
 5. Broker mints a short-lived credential in memory.
 6. Client receives the credential.
 Constraints:
@@ -152,9 +152,9 @@ Rules:
 - Index selectors resolve to concrete IDs before execution.
 - Session-scoped requests against non-terminal panes return `target_state_conflict`.
 ## Input staging safety
-The two input commands (`input.insert`, `input.replace`) only stage text in the terminal input buffer. They never submit the buffer, press Enter, or execute a command. No other input actions (`input.get`, `input.clear`, `input.mode.set`, `input.run`) exist in the 84-action catalog. Tests must prove no submission occurs.
+The two input commands (`input.insert`, `input.replace`) only stage text in the terminal input buffer. They never submit the buffer, press Enter, or execute a command. No other input actions (`input.get`, `input.clear`, `input.mode.set`, `input.run`) exist in the catalog. Tests must prove no submission occurs.
 ## Catalog boundary
-The catalog contains exactly 84 actions. The following families and actions are entirely absent:
+The catalog contains 84 baseline actions and five attended Pi fixture actions. The following families and actions are entirely absent:
 - The entire Block family (`block.list`, `block.inspect`, `block.output`).
 - The entire Auth family (`auth.status`, `auth.login`).
 - The entire Drive family (all `drive.*` actions).
@@ -162,9 +162,17 @@ The catalog contains exactly 84 actions. The following families and actions are 
 - `input.get`, `input.clear`, `input.mode.set`, `input.run`, and any form of terminal command execution.
 - `shell` selection on `tab.create` / `window.create`, and any local-control path that spawns a caller-chosen shell binary.
 - `file.list` and any local file content operations beyond the `file.open` app-state intent.
-- Accepted-command submission and agent-prompt submission.
+- Accepted terminal command submission and agent-prompt submission for general-purpose sessions.
 - Debug, crash, heap-dump, token-copying, and developer-only helpers.
 - Arbitrary internal view dispatch by string.
+
+The attended Pi fixture provides `agent.list`, `agent.read`, `agent.send`, `agent.status` and `agent.stop`
+in Unix debug builds. They require Scripting enablement and exact-action credentials.
+Read, send, status and stop resolve a unique pane-bound conversation by its UUID. Send uses the
+fixture’s native turn path with the same attended approval flow. A durable receipt
+reserves a conversation and request ID before starting the turn.
+Stop checks both conversation and turn UUIDs before it can signal cancellation.
+
 Adding a new action requires extending the catalog, implementing validation, adding a handler, and adding tests for credential denial and success behavior.
 ## Error model
 Structured errors are part of the security contract:
@@ -216,7 +224,7 @@ Avoid logging: bearer credentials, terminal output, command text, input buffer c
 ## Required controls before catalog expansion
 Before shipping each action family:
 - Scripting must be enabled for any request to succeed.
-- The action has a documented entry in the 84-action catalog.
+- The action has a documented entry in the catalog.
 - The bridge verifies the credential grants that exact action.
 - Ambiguous, missing, and stale targets return structured errors.
 - Close actions flow through normal Warp close behavior.

@@ -55,11 +55,20 @@ Warp adds a new top-level Settings pane page named **Scripting**. The page conta
 - **Disabled** (default on Stable, Preview, OSS, and Integration channels): no same-user process can receive local-control credentials. The control listener does not accept requests. Discovery records contain no actionable endpoint.
 The authoritative value is stored in protected local storage (macOS Keychain, or owner-only secure storage on Linux). It is never synced, never appears in `settings.toml` or generated schemas, and cannot be changed by `warpctrl`, config files, or direct protocol requests. Only the Warp app through Settings > Scripting can change it. The default is channel-based: enabled on internal dogfood builds, disabled on public channels until the user opts in. Disabling Scripting immediately prevents new credential issuance and invalidates outstanding credentials.
 ## Close behavior
-`window.close`, `tab.close`, and `pane.close` execute after the same exact-action credential validation as the other 81 actions. They flow through Warp's normal close behavior, so existing warnings for unsaved files, running processes, shared sessions, and similar app state remain authoritative and may cancel the close.
+`window.close`, `tab.close`, and `pane.close` execute after the same exact-action credential validation as other actions. They flow through Warp's normal close behavior, so existing warnings for unsaved files, running processes, shared sessions, and similar app state remain authoritative and may cancel the close.
 ## Input staging
 The two input commands (`input.insert`, `input.replace`) only stage or edit text in the terminal input buffer. They never submit the buffer, press Enter, or execute a command. There is no `input.run`, `input.get`, `input.clear`, or `input.mode.set` action in the catalog. Terminal command execution is not part of this product surface.
 ## Action catalog
-The public catalog contains exactly 84 actions. The Block, Auth, Drive, and History families are entirely absent. Input is limited to `input.insert` and `input.replace`. Actions are organized by noun and use the exact dotted names from the authoritative `ActionKind` catalog.
+The public catalog contains 84 baseline actions and five attended Pi fixture actions. The Block, Auth, Drive, and History families are entirely absent. Input is limited to `input.insert` and `input.replace`. Actions are organized by noun and use the exact dotted names from the authoritative `ActionKind` catalog.
+### Agent (5 actions)
+Available to the attended Pi fixture on Unix debug builds with Scripting enabled.
+- `agent.list` lists Pi conversations currently bound to terminal panes.
+- `agent.read` returns conversation status and a page of user and assistant text.
+- `agent.send` submits a follow-up by conversation UUID and records the client request UUID.
+  Resubmitting the same request and message returns the existing receipt.
+- `agent.status` returns the state for a conversation and submitted turn UUID.
+- `agent.stop` requests cancellation of that exact turn. A terminal turn returns its saved state.
+
 ### Instance (2 actions)
 All default-authorized.
 - `instance.list` — list reachable Warp app processes from the CLI binary's channel.

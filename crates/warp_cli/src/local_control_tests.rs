@@ -306,6 +306,48 @@ fn renders_human_readable_tab_create_output() {
 
 fn retained_action_examples() -> Vec<(ActionKind, Vec<&'static str>)> {
     vec![
+        (ActionKind::AgentList, vec!["warpctrl", "agent", "list"]),
+        (
+            ActionKind::AgentStatus,
+            vec![
+                "warpctrl",
+                "agent",
+                "status",
+                "00000000-0000-0000-0000-000000000001",
+                "00000000-0000-0000-0000-000000000002",
+            ],
+        ),
+        (
+            ActionKind::AgentStop,
+            vec![
+                "warpctrl",
+                "agent",
+                "stop",
+                "00000000-0000-0000-0000-000000000001",
+                "00000000-0000-0000-0000-000000000002",
+            ],
+        ),
+        (
+            ActionKind::AgentRead,
+            vec![
+                "warpctrl",
+                "agent",
+                "read",
+                "00000000-0000-0000-0000-000000000001",
+            ],
+        ),
+        (
+            ActionKind::AgentSend,
+            vec![
+                "warpctrl",
+                "agent",
+                "send",
+                "00000000-0000-0000-0000-000000000001",
+                "--request-id",
+                "00000000-0000-0000-0000-000000000002",
+                "continue",
+            ],
+        ),
         (
             ActionKind::InstanceList,
             vec!["warpctrl", "instance", "list"],
@@ -637,6 +679,13 @@ fn parsed_action_kind(command: &ControlCommand) -> Option<ActionKind> {
             PaneCommand::Close(_) => Some(ActionKind::PaneClose),
             PaneCommand::Rename(_) => Some(ActionKind::PaneRename),
             PaneCommand::ResetName(_) => Some(ActionKind::PaneResetName),
+        },
+        ControlCommand::Agent(command) => match command {
+            crate::local_control::AgentCommand::List(_) => Some(ActionKind::AgentList),
+            crate::local_control::AgentCommand::Read { .. } => Some(ActionKind::AgentRead),
+            crate::local_control::AgentCommand::Status { .. } => Some(ActionKind::AgentStatus),
+            crate::local_control::AgentCommand::Stop { .. } => Some(ActionKind::AgentStop),
+            crate::local_control::AgentCommand::Send { .. } => Some(ActionKind::AgentSend),
         },
         ControlCommand::Session(command) => match command {
             SessionCommand::List(_) => Some(ActionKind::SessionList),

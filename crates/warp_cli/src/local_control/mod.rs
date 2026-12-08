@@ -9,10 +9,10 @@ use std::process::ExitCode;
 use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use clap_complete::aot::Shell;
 use commands::{
-    run_action_catalog_command, run_app_command, run_appearance_command, run_capability_command,
-    run_file_command, run_input_command, run_instance_command, run_keybinding_command,
-    run_pane_command, run_session_command, run_setting_command, run_surface_command,
-    run_tab_command, run_theme_command, run_window_command,
+    run_action_catalog_command, run_agent_command, run_app_command, run_appearance_command,
+    run_capability_command, run_file_command, run_input_command, run_instance_command,
+    run_keybinding_command, run_pane_command, run_session_command, run_setting_command,
+    run_surface_command, run_tab_command, run_theme_command, run_window_command,
 };
 use completions::generate_completions_to_stdout;
 use output::write_control_error;
@@ -164,6 +164,10 @@ pub enum ControlCommand {
     #[command(subcommand)]
     Session(SessionCommand),
 
+    /// List, read, or message attended Pi conversations.
+    #[command(subcommand)]
+    Agent(AgentCommand),
+
     /// Inspect terminal input state.
     #[command(subcommand)]
     Input(InputCommand),
@@ -212,6 +216,55 @@ pub enum ControlCommand {
         /// Shell to generate completions for.
         #[arg(value_enum)]
         shell: Option<Shell>,
+    },
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct AgentInstanceArgs {
+    /// Select a local Warp instance.
+    #[arg(long, conflicts_with = "pid")]
+    pub instance: Option<String>,
+    /// Select a local Warp process.
+    #[arg(long, conflicts_with = "instance")]
+    pub pid: Option<u32>,
+}
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum AgentCommand {
+    /// List Pi conversations bound to desktop panes.
+    List(AgentInstanceArgs),
+    /// Read a page of conversation text and the current session status.
+    Read {
+        #[command(flatten)]
+        instance: AgentInstanceArgs,
+        conversation_id: uuid::Uuid,
+        /// Start at this transcript offset.
+        #[arg(long, default_value_t)]
+        offset: usize,
+    },
+    /// Inspect a submitted turn by its ID.
+    Status {
+        #[command(flatten)]
+        instance: AgentInstanceArgs,
+        conversation_id: uuid::Uuid,
+        turn_id: uuid::Uuid,
+    },
+    /// Request cancellation of a submitted turn.
+    Stop {
+        #[command(flatten)]
+        instance: AgentInstanceArgs,
+        conversation_id: uuid::Uuid,
+        turn_id: uuid::Uuid,
+    },
+    /// Submit a follow-up to a Pi conversation.
+    Send {
+        #[command(flatten)]
+        instance: AgentInstanceArgs,
+        conversation_id: uuid::Uuid,
+        /// Use the same request ID when retrying a submission.
+        #[arg(long)]
+        request_id: uuid::Uuid,
+        message: String,
     },
 }
 
@@ -922,6 +975,7 @@ fn run_inner(args: ControlArgs) -> Result<(), local_control::protocol::ControlEr
         ControlCommand::Window(command) => run_window_command(command, output_format),
         ControlCommand::Tab(command) => run_tab_command(command, output_format),
         ControlCommand::Pane(command) => run_pane_command(command, output_format),
+        ControlCommand::Agent(command) => run_agent_command(command, output_format),
         ControlCommand::Session(command) => run_session_command(command, output_format),
         ControlCommand::Input(command) => run_input_command(command, output_format),
         ControlCommand::Theme(command) => run_theme_command(command, output_format),

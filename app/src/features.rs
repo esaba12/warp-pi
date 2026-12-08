@@ -17,6 +17,14 @@ fn enabled_features() -> HashSet<FeatureFlag> {
     // Enable features overridden for the given channel.
     let mut flags = ChannelState::additional_features();
 
+    #[cfg(all(debug_assertions, unix))]
+    if ChannelState::data_profile().is_some()
+        && std::env::var_os("WARP_PI_FIXTURE_ADAPTER")
+            .is_some_and(|path| std::path::Path::new(&path).is_absolute())
+    {
+        flags.insert(FeatureFlag::WarpControlCli);
+    }
+
     // Enable flags for release builds, if appropriate.
     if ChannelState::is_release_bundle() {
         flags.extend(RELEASE_FLAGS);

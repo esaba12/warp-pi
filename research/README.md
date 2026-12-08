@@ -103,7 +103,7 @@ injection, and session restoration experiments. G1 is still open.
 | R10 Isolation | Worktree primitives and missing guarantees identified | [How simultaneous edits stay separate](10-isolation.md) |
 | R11 Dashboard | Wireframe and native reuse map | [What the UI could look like](11-ux.md) |
 | R12 Delivery | Initial packaging/maintenance audit | [What shipping the fork involves](12-distribution.md) |
-| R13 Validation | Native composer, handoff and two-process Pi recovery passed with a loopback provider | [What is proven versus untested](13-validation.md) |
+| R13 Validation | Native composer, handoff, restart recovery and authenticated CLI turn control passed with a loopback provider | [What is proven versus untested](13-validation.md) |
 | R14 Build sequence | Provisional next work | [What happens after this research](14-build-plan.md) |
 | R15 Subscriptions | Current official routes researched | [How to use Claude/ChatGPT plan allowances](15-subscription-auth.md) |
 | R16 Artifact previews | CLI visualization failure recorded; delivery contract proposed | [How visuals work outside inline chat renderers](16-artifact-previews.md) |
@@ -114,9 +114,10 @@ open until the relevant experiments and decisions satisfy its exit criteria.
 
 ## Immediate next steps
 
-1. Finish the post-relaunch desktop check in the isolated profile. Type `continue` in each
-   restored pane, reopen the handoff source, and verify the interrupted write still has one
-   execution. [Fixture and procedure](HANDOFF.md#restart-recovery)
+1. Add `warpctrl agent start` for a new attended Pi conversation in an explicit working
+   directory. Verify that a client can submit the first turn, monitor it, and reopen the
+   same conversation after relaunch without screen control.
+   [Acceptance criteria](14-build-plan.md#next-milestone-agent-start)
 2. Verify subscription routing with an explicitly selected account and bounded task.
 3. Extend the two-pane prototype with a workspace agent registry, read-only delegation
    and, later, isolated editing. [Build plan](14-build-plan.md)

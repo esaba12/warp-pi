@@ -489,3 +489,25 @@ impl std::fmt::Display for ErrorCode {
 #[cfg(test)]
 #[path = "protocol_tests.rs"]
 mod tests;
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AgentReadParams {
+    pub conversation_id: uuid::Uuid,
+    pub offset: usize,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AgentSendParams {
+    pub conversation_id: uuid::Uuid,
+    pub request_id: uuid::Uuid,
+    pub message: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AgentTurnParams {
+    pub conversation_id: uuid::Uuid,
+    pub turn_id: uuid::Uuid,
+}

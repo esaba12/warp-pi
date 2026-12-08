@@ -24,8 +24,22 @@ been tested yet.
 With session restoration enabled in the same profile, the macOS app reopened both panes
 with their original Warp conversation and Pi session IDs. Relaunch sent zero provider
 requests. Submitting follow-ups after relaunch, reopening the source and handling an
-interrupted write passed in the two-process headless check. Those three interactions
-still need a desktop run. [Restart results and reproduction steps](research/HANDOFF.md#restart-recovery)
+interrupted write passed in both the headless restart check and an instrumented
+macOS desktop run that submitted through the native composer. [Restart results and reproduction steps](research/HANDOFF.md#restart-recovery)
+
+## Control an existing Pi session
+
+The Unix debug fixture exposes `warpctrl agent list`, `read`, `send`, `status`, and
+`stop` through Warp’s Scripting setting. Start the conversation with **New Pi task**
+in the desktop app. Then use its conversation ID to send a follow-up, and use the
+returned turn ID to check its status or stop it. The authenticated CLI flow was
+verified on macOS without screen control.
+[Setup, commands, and results](research/14-build-plan.md#first-agent-facing-workflow)
+
+The next milestone is `warpctrl agent start`. It will let a client create a Pi
+conversation in an explicit working directory, track the first turn, and reopen the
+same conversation after restarting Warp.
+[Acceptance criteria](research/14-build-plan.md#next-milestone-agent-start)
 
 ## Run the headless checks
 
@@ -44,8 +58,8 @@ CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 \
 
 The composer check recorded 12 requests across two panes, including four handoffs,
 same-session follow-ups and adapter recovery. The restart check recorded four requests
-before exit and one deliberate follow-up per completed pane after relaunch. The
-interrupted write ran once.
+before exit, one follow-up per completed pane after relaunch, and one additional
+turn to test cancellation by ID. The interrupted write ran once.
 
 ## Where the code is
 

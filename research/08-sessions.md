@@ -63,8 +63,8 @@ completed panes resumed in a fresh test process. Warp verified the prior user me
 before forwarding each follow-up. A third pane whose process exited after a write showed
 an unknown outcome, and the fixture counted one execution. Older conversations without
 a saved Pi binding retain their Warp history. The desktop relaunch restored the IDs in
-both panes. Post-relaunch typing, opening the source and the interrupted-write case
-remain to be verified on the desktop. [Restart results](HANDOFF.md#restart-recovery)
+both panes. An instrumented macOS run then submitted through both composers,
+reopened the original source and recovered the interrupted write with one execution. [Restart results](HANDOFF.md#restart-recovery)
 
 ## Gaps to resolve
 

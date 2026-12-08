@@ -5,6 +5,20 @@ Enter.** Once Pi finishes, type a follow-up in the same composer. Handoff opens 
 Pi session and Warp conversation in the same pane. Type `continue` there to resume
 the task. **Open source** reopens the preceding conversation for inspection.
 
+## Agent CLI handoff
+
+The authenticated macOS desktop broker passed `agent list`, `read`, `send`, `status`,
+and exact-ID `stop` on restored Pi conversations. Retrying a send returned the saved
+receipt without another provider request. Stopping an old turn left a newer turn running.
+Completed and cancelled outcomes remained queryable after relaunch. A write interrupted
+by killing Warp reported `unknown` after relaunch, with one execution and zero replays.
+[Setup and commands](14-build-plan.md#first-agent-facing-workflow)
+
+The next implementation step is `agent start`. Today, **New Pi task** creates the
+initial conversation. The new command should create it in an explicit working directory
+and return both the conversation ID and the first turn ID.
+[Acceptance criteria](14-build-plan.md#next-milestone-agent-start)
+
 ## Verify without taking over a tab
 
 Run from the repository root. The pinned packages are installed under `.note/runtime-probe`
@@ -54,19 +68,39 @@ CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 \
 
 The first process finishes two independent sessions, including a handoff, then exits
 while a third session is waiting to return a tool result for a write it already performed.
-A second Warp test process restores the panes and submits `continue` through both
-completed composers. The check compares the Warp and Pi IDs, counts the provider
-requests, reopens the original handoff source and counts executions of the interrupted
-write. The passing run observed four provider requests before the process exit, then one
-per completed pane after restart. The marker contained one write.
+A second Warp test process restores the panes and submits `continue` through Alpha’s
+composer and Beta’s session command. It compares the Warp and Pi IDs, opens the handoff
+source, and verifies one execution of the interrupted write. The test then starts another
+turn in Beta and verifies that a stop for the older turn leaves it running. A stop for the
+newer turn cancels it. A third process reads both saved outcomes and retries the earlier
+send without causing another provider request. The provider saw four requests before
+the first restart and three deliberate requests after it.
 
 In the isolated macOS desktop run, the baseline reopened both transcripts without their
 Pi controls. After the fix, quitting Warp and launching it again restored Alpha and Beta’s
 handoff destination with their original Warp and Pi IDs. The loopback provider stayed
 at three requests across relaunch. Both panes showed **Pi session restored**, and Beta
 showed **Open source**. The Mac locked before either physical Return keystroke submitted
-a follow-up. The post-restart source click and interrupted-write replay check are verified
-in the cross-process test and remain open on the desktop.
+a follow-up in that run.
+
+A later macOS run copied the seeded fixture database and transcripts into a fresh profile.
+A temporary instrumented debug build used the editor's user-text replacement and Enter
+handler and the native Open source action. It launched actual Warp desktop processes.
+No screen capture, mouse event or OS keystroke was needed.
+
+| Desktop observation | Result |
+| --- | --- |
+| Restore | Both panes retained their Warp and Pi IDs. The provider received zero new requests. |
+| Submit `continue` in each pane | Two requests. Each contained its own original task or handoff and one follow-up. Both sessions completed under their original IDs. |
+| Interrupt Beta after the write | The fixture recorded the marker and held the tool result. The runner killed Warp and relaunched it. Beta reported an unknown outcome, the counter stayed at one and the provider received no replay. |
+| Open source after relaunch | Beta selected the original source conversation ID without a provider request. |
+
+Opening the source changes the active conversation. In a separate run, the next launch
+displayed the parent while the recovery record pointed to its handoff destination.
+The probe skipped the write when those IDs differed. The passing sequence exercised
+the write in the destination before opening the source. A client should target the
+conversation explicitly. These checks measure desktop action routing and persistence.
+OS keyboard delivery after relaunch is still unverified.
 
 To repeat the desktop check, run the provider with an empty temporary directory:
 

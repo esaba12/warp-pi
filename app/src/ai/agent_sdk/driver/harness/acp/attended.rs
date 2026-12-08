@@ -135,6 +135,7 @@ pub(crate) struct Pane {
     conversation: Option<AIConversationId>,
     idle_session: Option<PiSession>,
     resume_session: Option<persistence::Session>,
+    local_turn: Option<Uuid>,
     cancel: Option<async_channel::Sender<ExternalHarnessCancel>>,
     turn: Option<ExternalHarnessTurn>,
     pending: VecDeque<Pending>,
@@ -171,6 +172,7 @@ impl Pane {
             conversation: None,
             idle_session: None,
             resume_session: None,
+            local_turn: None,
             cancel: None,
             turn: None,
             pending: VecDeque::new(),
@@ -295,6 +297,208 @@ impl Pane {
             .with_uniform_padding(6.)
             .finish()
     }
+}
+
+pub(crate) fn local_session(view: &TerminalView, ctx: &AppContext) -> Option<Value> {
+    let pane = view.attended_pi.as_ref()?;
+    let source = pane.source.as_ref()?;
+    let pending = pane
+        .pending
+        .front()
+        .filter(|request| request.key.conversation == source.id);
+    let state = if pending.is_some() {
+        "needs_input"
+    } else if pane.conversation.is_some() {
+        "running"
+    } else if pane.status == INTERRUPTED_STATUS {
+        "interrupted"
+    } else if pane.can_follow_up(source.id) {
+        "ready"
+    } else {
+        "stopped"
+    };
+    Some(json!({
+        "conversation_id": source.id,
+        "runtime": "pi",
+        "cwd": source.cwd,
+        "state": state,
+        "status": pane.status,
+        "pending_input": pending.map(|request| &request.description),
+        "handoff_source": pane.previous,
+        "selected_in_pane": view.active_conversation_id(ctx) == Some(source.id),
+    }))
+}
+
+pub(crate) fn local_read(
+    id: AIConversationId,
+    offset: usize,
+    session: Value,
+    ctx: &AppContext,
+) -> std::result::Result<Value, local_control::ControlError> {
+    use local_control::{ControlError, ErrorCode};
+    use warp_multi_agent_api::message::Message;
+
+    let history = BlocklistAIHistoryModel::as_ref(ctx);
+    let conversation = history.conversation(&id).ok_or_else(|| {
+        ControlError::new(ErrorCode::MissingTarget, "Pi transcript is unavailable")
+    })?;
+    let messages = conversation.all_linearized_messages();
+    if offset > messages.len() {
+        return Err(ControlError::new(
+            ErrorCode::InvalidParams,
+            "transcript offset is out of range",
+        ));
+    }
+    let end = messages.len().min(offset.saturating_add(50));
+    let text = messages[offset..end]
+        .iter()
+        .filter_map(|message| match &message.message {
+            Some(Message::UserQuery(query)) => Some(json!({ "role": "user", "text": query.query })),
+            Some(Message::AgentOutput(output)) => {
+                Some(json!({ "role": "assistant", "text": output.text }))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    Ok(
+        json!({ "session": session, "messages": text, "next_offset": end, "has_more": end < messages.len() }),
+    )
+}
+
+fn submission_path(pane: &Pane, id: AIConversationId, turn_id: Uuid) -> PathBuf {
+    pane.state_dir
+        .join("submissions")
+        .join(format!("{id}-{turn_id}"))
+}
+
+pub(crate) fn local_turn_status(
+    view: &TerminalView,
+    id: AIConversationId,
+    turn_id: Uuid,
+) -> std::result::Result<Value, local_control::ControlError> {
+    use local_control::{ControlError, ErrorCode};
+    use persistence::SubmissionState;
+
+    let pane = view.attended_pi.as_ref().expect("resolved Pi pane");
+    let path = submission_path(pane, id, turn_id);
+    let state = persistence::submission_state(&path)
+        .map_err(|_| ControlError::new(ErrorCode::Internal, "could not read Pi turn status"))?
+        .ok_or_else(|| ControlError::new(ErrorCode::MissingTarget, "unknown Pi turn ID"))?;
+    let mut pending_input = None;
+    let state = if state == SubmissionState::Unknown
+        && pane.conversation == Some(id)
+        && pane.local_turn == Some(turn_id)
+    {
+        pending_input = pane.pending.front().map(|request| &request.description);
+        if pane.cancelling {
+            SubmissionState::Cancelling
+        } else if pending_input.is_some() {
+            SubmissionState::NeedsInput
+        } else if pane.turn.is_some() {
+            SubmissionState::Running
+        } else {
+            SubmissionState::Starting
+        }
+    } else {
+        state
+    };
+    Ok(json!({
+        "conversation_id": id, "turn_id": turn_id, "state": state,
+        "pending_input": pending_input,
+        "tool_outcome_unknown": matches!(state, SubmissionState::Unknown | SubmissionState::Interrupted),
+    }))
+}
+
+pub(crate) fn local_stop(
+    view: &mut TerminalView,
+    id: AIConversationId,
+    turn_id: Uuid,
+    ctx: &mut ViewContext<TerminalView>,
+) -> std::result::Result<Value, local_control::ControlError> {
+    use local_control::{ControlError, ErrorCode};
+
+    let status = local_turn_status(view, id, turn_id)?;
+    if matches!(
+        status["state"].as_str(),
+        Some("starting" | "running" | "needs_input")
+    ) {
+        let pane = view.attended_pi.as_mut().expect("resolved Pi pane");
+        let cancel = pane.cancel.as_ref().ok_or_else(|| {
+            ControlError::new(ErrorCode::TargetStateConflict, "Pi turn is finishing")
+        })?;
+        cancel.try_send(ExternalHarnessCancel).map_err(|_| {
+            ControlError::new(ErrorCode::TargetStateConflict, "Pi turn is finishing")
+        })?;
+        pane.cancelling = true;
+        pane.pending.clear();
+        pane.status = "Cancelling Pi turn".into();
+        ctx.notify();
+        return local_turn_status(view, id, turn_id);
+    }
+    Ok(status)
+}
+
+pub(crate) fn local_send(
+    view: &mut TerminalView,
+    id: AIConversationId,
+    request_id: Uuid,
+    message: &str,
+    ctx: &mut ViewContext<TerminalView>,
+) -> std::result::Result<Value, local_control::ControlError> {
+    use local_control::{ControlError, ErrorCode};
+
+    if message.trim().is_empty() || message.len() > 32 * 1024 {
+        return Err(ControlError::new(
+            ErrorCode::InvalidParams,
+            "message must contain 1 to 32768 bytes",
+        ));
+    }
+    let pane = view.attended_pi.as_ref().expect("resolved Pi pane");
+    let receipt = json!({ "conversation_id": id, "turn_id": request_id, "submission": "recorded" });
+    let path = submission_path(pane, id, request_id);
+    let digest = prompt_digest(message);
+    match std::fs::read(&path) {
+        Ok(saved) if saved == digest => return Ok(receipt),
+        Ok(_) => {
+            return Err(ControlError::new(
+                ErrorCode::TargetStateConflict,
+                "request ID already belongs to a different message",
+            ));
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => {
+            return Err(ControlError::new(
+                ErrorCode::Internal,
+                "could not read Pi submission receipt",
+            ));
+        }
+    }
+
+    if view.active_conversation_id(ctx) != Some(id)
+        || !pane.can_follow_up(id)
+        || pane.conversation.is_some()
+        || view
+            .ai_controller()
+            .as_ref(ctx)
+            .native_prompt_conversation_id()
+            .is_some()
+    {
+        return Err(ControlError::new(
+            ErrorCode::TargetStateConflict,
+            "select the resumable Pi conversation in its pane and wait for it to be ready",
+        ));
+    }
+    let prompt = TurnPrompt::pin(message, pane.instructions_path.as_deref()).map_err(|_| {
+        ControlError::new(
+            ErrorCode::TargetStateConflict,
+            "could not read Pi project instructions",
+        )
+    })?;
+    persistence::reserve_submission(&path, &digest)
+        .map_err(|_| ControlError::new(ErrorCode::Internal, "could not reserve Pi submission"))?;
+    view.attended_pi.as_mut().unwrap().local_turn = Some(request_id);
+    start_pinned_turn(view, Launch::FollowUp(id), prompt, ctx);
+    Ok(receipt)
 }
 
 pub(crate) fn restore(
@@ -651,7 +855,7 @@ fn start_pinned_turn(
             model: None,
         });
     }
-    if !is_handoff {
+    if !is_handoff && existing.is_none() {
         view.enter_agent_view_for_conversation(
             None,
             AgentViewEntryOrigin::ConversationSelector,
@@ -683,6 +887,9 @@ fn start_pinned_turn(
     let source = pane.source.as_ref().expect("Pi launch source").clone();
     let resume = pane.resume_session.clone();
     let state_dir = pane.state_dir.clone();
+    let submission = pane
+        .local_turn
+        .map(|id| submission_path(pane, conversation, id));
     let foreground = Arc::new(ctx.spawner());
     let background = ctx.background_executor().clone();
     let task = background.clone().spawn(async move {
@@ -733,7 +940,7 @@ fn start_pinned_turn(
                 .record
                 .user_history
                 .push(prompt_digest(&prompt.text));
-            let reason = run_turn(
+            let (reason, unknown_tool_outcome) = run_turn(
                 &session,
                 prompt,
                 existing.is_none(),
@@ -742,28 +949,42 @@ fn start_pinned_turn(
                 cancels,
             )
             .await?;
-            Ok::<_, anyhow::Error>((reason, session))
+            Ok::<_, anyhow::Error>((reason, unknown_tool_outcome, session))
         }
         .await;
+        if let Some(path) = submission {
+            use persistence::SubmissionState;
+            let state = match &result {
+                Err(_) | Ok((_, true, _)) => SubmissionState::Interrupted,
+                Ok((StopReason::EndTurn, false, _)) => SubmissionState::Completed,
+                Ok((StopReason::Cancelled, false, _)) => SubmissionState::Cancelled,
+                Ok((_, false, _)) => SubmissionState::Stopped,
+            };
+            // A missing outcome keeps the receipt in the unknown state after restart.
+            let _ = persistence::save_submission_state(&path, state);
+        }
         let _ = foreground
             .spawn(move |view, ctx| {
                 let pane = view.attended_pi.as_mut().unwrap();
                 let turn = pane.turn.take();
                 let failed_setup = is_handoff && turn.is_none() && result.is_err();
                 pane.cancel = None;
+                pane.local_turn = None;
                 pane.opening_brief = None;
                 pane.idle_session = idle.filter(|session| {
                     pane.source
                         .as_ref()
                         .is_some_and(|s| s.id == session.conversation)
                 });
-                let result = result.map(|(reason, session)| {
+                let unknown_tool_outcome = matches!(&result, Ok((_, true, _)));
+                let result = result.map(|(reason, _, session)| {
                     if matches!(reason, StopReason::EndTurn) {
                         pane.idle_session = Some(session);
                     }
                     reason
                 });
                 pane.status = match &result {
+                    Ok(_) if unknown_tool_outcome => INTERRUPTED_STATUS.into(),
                     Ok(reason) => format!("Pi · {reason:?}"),
                     Err(error) => format!("Pi · {error:#}"),
                 };
@@ -983,7 +1204,7 @@ async fn run_turn(
     state_dir: &Path,
     foreground: &ViewSpawner<TerminalView>,
     cancels: async_channel::Receiver<ExternalHarnessCancel>,
-) -> Result<StopReason> {
+) -> Result<(StopReason, bool)> {
     let conversation = session.conversation;
     let connection = &session.connection;
     let notifications = &session.notifications;
@@ -1040,7 +1261,7 @@ async fn run_turn(
         vec![mapper.user_query_action(&prompt.display, None)]
     };
     if cancels.try_recv().is_ok() {
-        return Ok(StopReason::Cancelled);
+        return Ok((StopReason::Cancelled, false));
     }
     saved.save(state_dir)?;
     apply(
@@ -1142,10 +1363,13 @@ async fn run_turn(
             "Pi turn interrupted before completion."
         }
     })?;
+    let unknown_tool_outcome = matches!(result.stop_reason, StopReason::Cancelled)
+        && mapper.unfinished_tool_call_ids().next().is_some();
     let events = mapper.finish_events();
     apply(foreground, conversation, &mut mapper, events).await?;
     saved.turn_state = match result.stop_reason {
         StopReason::EndTurn => persistence::TurnState::Completed,
+        StopReason::Cancelled if unknown_tool_outcome => persistence::TurnState::Interrupted,
         StopReason::Cancelled
         | StopReason::MaxTokens
         | StopReason::MaxTurnRequests
@@ -1153,7 +1377,7 @@ async fn run_turn(
         | StopReason::Unknown => persistence::TurnState::Stopped,
     };
     saved.save(state_dir)?;
-    Ok(result.stop_reason)
+    Ok((result.stop_reason, unknown_tool_outcome))
 }
 
 async fn apply(

@@ -35,6 +35,9 @@ pub enum ActionImplementationStatus {
 #[serde(rename_all = "snake_case")]
 pub enum ActionParameterSpec {
     None,
+    AgentRead,
+    AgentSend,
+    AgentTurn,
     ActionName,
     BindingName,
     BooleanValue,
@@ -61,6 +64,10 @@ pub enum ActionParameterSpec {
 pub enum ActionResultSpec {
     Acknowledgement,
     ActiveTarget,
+    AgentSessions,
+    AgentTranscript,
+    AgentSubmission,
+    AgentTurnStatus,
     AppearanceState,
     CapabilityList,
     CapabilityMetadata,
@@ -165,6 +172,13 @@ macro_rules! define_action_catalog {
 }
 
 define_action_catalog! {
+    agent {
+        AgentList => { name: "agent.list", status: Implemented, target: Instance, params: None, result: AgentSessions },
+        AgentRead => { name: "agent.read", status: Implemented, target: Instance, params: AgentRead, result: AgentTranscript },
+        AgentSend => { name: "agent.send", status: Implemented, target: Instance, params: AgentSend, result: AgentSubmission },
+        AgentStatus => { name: "agent.status", status: Implemented, target: Instance, params: AgentTurn, result: AgentTurnStatus },
+        AgentStop => { name: "agent.stop", status: Implemented, target: Instance, params: AgentTurn, result: AgentTurnStatus },
+    }
     instance {
         InstanceList => { name: "instance.list", status: Implemented, target: Instance, params: None, result: InstanceList },
         InstanceInspect => { name: "instance.inspect", status: Implemented, target: Instance, params: None, result: InstanceMetadata },
