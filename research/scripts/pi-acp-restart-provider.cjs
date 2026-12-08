@@ -10,6 +10,7 @@ const tasks = {
   alpha: "Alpha restart task",
   beta: "Beta restart task",
   write: "Interrupt fixture write",
+  complete: "Complete fixture write",
 };
 
 function writeCall(response) {
@@ -62,7 +63,15 @@ async function main() {
         chunk(response, "Beta streaming checkpoint");
         return;
       }
-      if (label === "beta" && users.at(-1)?.trim() === tasks.write) {
+      const lastMessage = messages.at(-1);
+      if (label === "beta" && users.at(-1)?.trim() === tasks.complete) {
+        if (lastMessage?.role === "tool") {
+          chunk(response, "Fixture write complete");
+          chunk(response, "", "stop");
+        } else {
+          writeCall(response);
+        }
+      } else if (label === "beta" && users.at(-1)?.trim() === tasks.write) {
         writeCall(response);
       } else {
         chunk(response, label + " reply " + count);

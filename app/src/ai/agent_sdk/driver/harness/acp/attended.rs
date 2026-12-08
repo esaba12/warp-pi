@@ -1090,8 +1090,8 @@ fn start_pinned_turn(
                         .is_some_and(|s| s.id == session.conversation)
                 });
                 let unknown_tool_outcome = matches!(&result, Ok((_, true, _)));
-                let result = result.map(|(reason, _, session)| {
-                    if matches!(reason, StopReason::EndTurn) {
+                let result = result.map(|(reason, unknown_tool_outcome, session)| {
+                    if session_stays_idle(&reason, unknown_tool_outcome) {
                         pane.idle_session = Some(session);
                     }
                     reason
@@ -1491,6 +1491,16 @@ async fn run_turn(
     };
     saved.save(state_dir)?;
     Ok((result.stop_reason, unknown_tool_outcome))
+}
+
+/// A completed turn, or a cancelled turn with no unfinished tool call, leaves the Pi
+/// session idle, so the conversation can take a follow-up without replaying the prompt.
+fn session_stays_idle(reason: &StopReason, unknown_tool_outcome: bool) -> bool {
+    match reason {
+        StopReason::EndTurn => true,
+        StopReason::Cancelled => !unknown_tool_outcome,
+        _ => false,
+    }
 }
 
 async fn apply(

@@ -30,6 +30,15 @@ fn request(
 }
 
 #[test]
+fn cancelled_turn_keeps_the_session_resumable_unless_a_tool_outcome_is_unknown() {
+    assert!(session_stays_idle(&StopReason::EndTurn, false));
+    assert!(session_stays_idle(&StopReason::Cancelled, false));
+    assert!(!session_stays_idle(&StopReason::Cancelled, true));
+    assert!(!session_stays_idle(&StopReason::Refusal, false));
+    assert!(!session_stays_idle(&StopReason::MaxTokens, false));
+}
+
+#[test]
 fn late_allow_after_cancel_cannot_resolve_a_sibling_request() {
     let mut alpha = Pane::new(PathBuf::new());
     let mut beta = Pane::new(PathBuf::new());
